@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>(archive)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Chiron+Hei+HK:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-floppy" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round"><path d="M8 6h42l8 8v44H8z"/><rect x="19" y="6" width="26" height="17"/><rect x="14" y="33" width="36" height="25"/></symbol>
+  <symbol id="i-cassette" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="12" width="54" height="40" rx="3"/><rect x="11" y="18" width="42" height="14"/><circle cx="23" cy="42" r="4"/><circle cx="41" cy="42" r="4"/></symbol>
+  <symbol id="i-cd" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round"><circle cx="32" cy="32" r="27"/><circle cx="32" cy="32" r="7"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round"><path d="M10 42V32a22 22 0 0 1 44 0v10"/><rect x="6" y="38" width="12" height="20" rx="3"/><rect x="46" y="38" width="12" height="20" rx="3"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width=".9" stroke-linejoin="round" stroke-linecap="round"><rect x="5" y="20" width="54" height="36" rx="3"/><path d="M12 20L46 6"/><circle cx="24" cy="38" r="11"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M3 12h17M14 6l6 6-6 6"/></symbol>
+</defs></svg>
+
+<div id="splash"><div class="sp-in"><span>花樣年華</span><i></i></div></div>
+
+<header id="top" hidden>
+  <a class="brand" data-go="home" href="#"><svg><use href="#i-floppy"/></svg><span>(archive)</span></a>
+  <nav id="gnav">
+    <a data-go="chars" href="#">characters</a>
+    <a data-go="ideas" href="#">ideas</a>
+    <a data-go="links" href="#">links</a>
+    <a data-go="backup" href="#">backup</a>
+  </nav>
+  <span class="grow"></span>
+  <div class="dmenu">
+    <button class="lnk" id="dbtn" type="button">data</button>
+    <div class="dpop" id="dpop" hidden>
+      <button type="button" id="d-exp">-&gt; 백업 파일로 저장</button>
+      <button type="button" id="d-imp">&lt;- 백업 파일 불러오기</button>
+      <p id="d-last"></p>
+    </div>
+  </div>
+  <input type="file" id="d-file" accept=".json,application/json" hidden>
+</header>
+
+<main id="main"></main>
+
+<button id="hl" type="button" hidden title="선택한 글자를 파란색으로 (한 번 더 누르면 해제)">A</button>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
