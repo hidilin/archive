@@ -67,12 +67,17 @@
       });
     }
   };
-  var S = { chars: [], memos: [], todos: [], backups: [], links: [], meta: {} };
-  var KEYS = ['chars', 'memos', 'todos', 'backups', 'links', 'meta'];
+  var S = { chars: [], memos: [], todos: [], lists: [], backups: [], links: [], meta: {} };
+  var KEYS = ['chars', 'memos', 'todos', 'lists', 'backups', 'links', 'meta'];
   var pending = {};
   var flush = debounce(function () { Object.keys(pending).forEach(function (k) { DB.set(k, S[k]); }); pending = {}; }, 350);
   function save(k) { pending[k] = 1; flush(); }
   window.addEventListener('beforeunload', function () { Object.keys(pending).forEach(function (k) { DB.set(k, S[k]); }); });
+
+  function migrate() {
+    if (!Array.isArray(S.lists)) S.lists = [];
+    if (!S.lists.length && S.todos && S.todos.length) { S.lists.push({ id: uid(), name: 'checklist', items: S.todos }); S.todos = []; save('lists'); save('todos'); }
+  }
 
   /* ================= images ================= */
   function fileToData(file, maxW, maxH) {
@@ -103,7 +108,10 @@
 
   /* ================= router ================= */
   var cur = { name: 'home', id: null };
+  var pasteFn = null;
+  function setPaste(fn) { if (pasteFn) document.removeEventListener('paste', pasteFn); pasteFn = fn; if (fn) document.addEventListener('paste', fn); }
   function go(name, id) {
+    setPaste(null);
     cur = { name: name, id: id || null };
     document.body.classList.toggle('home', name === 'home');
     document.body.classList.toggle('inner', name !== 'home');
@@ -194,7 +202,7 @@
       { k: 'nmean', l: '이름의 뜻', t: 'a' }, { k: 'nother', l: '이름 · 그 외' },
       { k: 'birth', l: '생년월일', h: 1 }, { k: 'zodiac', l: '별자리', h: 1 }, { k: 'bflower', l: '탄생화 / 의미', h: 1 }, { k: 'bstone', l: '탄생석 / 의미', h: 1 }, { k: 'bother', l: '생일 · 그 외' },
       { k: 'age', l: '나이', h: 1 }, { k: 'hw', l: '신장 / 체중', h: 1, p: 'cm / kg' }, { k: 'blood', l: '혈액형', h: 1 }, { k: 'relig', l: '종교', h: 1 },
-      { k: 'nation', l: '국적 / 거주지' }, { k: 'era', l: '시대', h: 1 }, { k: 'job', l: '직업', h: 1 }, { k: 'hobby', l: '취미' }, { k: 'src', l: '출처' }, { k: 'etc', l: '기타', t: 'a' }] },
+      { k: 'nation', l: '국적 / 거주지' }, { k: 'race', l: '종족' }, { k: 'era', l: '시대', h: 1 }, { k: 'job', l: '직업', h: 1 }, { k: 'hobby', l: '취미' }, { k: 'src', l: '출처' }, { k: 'etc', l: '기타', t: 'a' }] },
     { id: 'detail', title: '세부 설정', en: 'DETAIL', f: [
       { k: 'fam', l: '가족 관계', p: '예) 2남 1녀 중 둘째' }, { k: 'famset', l: '가족 설정', t: 'a', p: '부모님/형제자매 설정, 가족간 사이, 분위기 등' },
       { k: 'edu', l: '최종 학력' }, { k: 'eduset', l: '교육 설정', t: 'a', p: '전공/성적/배워본 것/잘하는 과목, 못하는 과목 등' },
@@ -210,6 +218,9 @@
       { g: '전체', k: 'face', l: '얼굴형', h: 1 }, { g: '전체', k: 'skin', l: '피부 색상', t: 'c', h: 1 }, { g: '전체', k: 'body', l: '체형', h: 1 }, { g: '전체', k: 'mood', l: '분위기', h: 1 },
       { g: '신체 특징', k: 'bodyetc', l: '그 외', t: 'a' },
       { g: '상징', k: 'symbol', l: '캐릭터 상징', t: 'a', p: '캐릭터를 상징/대표하는 물건 등' }] },
+    { id: 'ing', title: '마도학', en: 'ARCANUM', rep: 'abi' },
+    { id: 'main', title: '주능력', en: 'MAIN ABILITY', rep: 'abm' },
+    { id: 'sub', title: '부능력', en: 'SUB ABILITY', rep: 'abs' },
     { id: 'person', title: '성격', en: 'PERSONALITY', f: [
       { k: 'pkw', l: '성격 키워드' }, { k: 'skill', l: '특기' }, { k: 'psum', l: '성격 간략 서술', t: 'a' }, { k: 'habit', l: '습관 / 버릇', t: 'a' },
       { k: 'like', l: '호', h: 1, t: 'a' }, { k: 'dislike', l: '불호', h: 1, t: 'a' },
@@ -226,6 +237,9 @@
   var REP = {
     rel: { cols: [['name', '이름', '1fr'], ['rel', '관계', '1fr'], ['memo', '메모', '2fr']], add: '+ 관계 추가' },
     items: { cols: [['v', '물건', '1fr']], add: '+ 물건 추가' },
+    abi: { cols: [['name', '이름', '1fr'], ['memo', '설명', '2fr']], add: '+ 마도학 추가' },
+    abm: { cols: [['name', '이름', '1fr'], ['memo', '설명', '2fr']], add: '+ 주능력 추가' },
+    abs: { cols: [['name', '이름', '1fr'], ['memo', '설명', '2fr']], add: '+ 부능력 추가' },
     refs: { cols: [['type', '종류', '76px', 'sel'], ['url', '이미지 / 링크', '2fr', 'img'], ['cap', '설명', '1.2fr']], add: '+ 행 추가' }
   };
 
@@ -260,6 +274,9 @@
       if (s.rep === 'rel') {
         var rows = (d.rel || []).filter(function (r) { return r.name || r.rel || r.memo; });
         if (rows.length) body = '<table class="cs-t rel"><thead><tr><th>이름</th><th>관계</th><th>메모</th></tr></thead>' + rows.map(function (r) { return '<tr><td>' + nl(r.name) + '</td><td>' + nl(r.rel) + '</td><td>' + nl(r.memo) + '</td></tr>'; }).join('') + '</table>';
+      } else if (s.rep === 'abi' || s.rep === 'abm' || s.rep === 'abs') {
+        var ab = (d[s.rep] || []).filter(function (r) { return r.name || r.memo; });
+        if (ab.length) body = '<table class="cs-t rel two"><thead><tr><th>이름</th><th>설명</th></tr></thead>' + ab.map(function (r) { return '<tr><td>' + nl(r.name) + '</td><td>' + nl(r.memo) + '</td></tr>'; }).join('') + '</table>';
       } else if (s.rep === 'items') {
         var it = (d.items || []).filter(function (r) { return r.v; });
         if (it.length) body = '<ul class="cs-list">' + it.map(function (r) { return '<li>' + nl(r.v) + '</li>'; }).join('') + '</ul>';
@@ -379,11 +396,16 @@
   document.addEventListener('scroll', function () { var b = $('#hl'); if (b) b.hidden = true; }, true);
   function toggleBlue() {
     var r = selInHl(); if (!r) return;
-    var box = r.box;
+    var box = r.box, wasEd = box.isContentEditable;
+    if (!wasEd) {
+      var sel = window.getSelection(), rg = sel.getRangeAt(0).cloneRange();
+      box.contentEditable = 'true'; sel.removeAllRanges(); sel.addRange(rg);
+    }
     document.execCommand('styleWithCSS', false, true);
     var curc = document.queryCommandValue('foreColor');
     var isBlue = /33,\s*75,\s*151/.test(curc);
     document.execCommand('foreColor', false, isBlue ? '#272727' : '#214b97');
+    if (!wasEd) box.contentEditable = 'false';
     box.dispatchEvent(new Event('input', { bubbles: true }));
     updHl();
   }
@@ -395,12 +417,16 @@
   });
 
   /* ================= IDEAS ================= */
+  var selL = null;
   function viewIdeas(main) {
+    migrate();
+    if (!S.lists.length) { S.lists.push({ id: uid(), name: 'checklist', items: [] }); save('lists'); }
+    if (!selL || !S.lists.some(function (l) { return l.id === selL; })) selL = S.lists[0].id;
     var p = h('div', { 'class': 'page' });
-    var done = S.todos.filter(function (t) { return t.done; }).length;
     p.innerHTML = head('notes', 'ideas', '<span class="mono pos">drag text &rarr; <b style="color:var(--blue)">A</b> = blue</span>') +
-      '<div class="ideas"><div class="memos" id="memos"></div><aside class="todo"><div class="todo-h"><span>checklist</span><b id="tcount">' + done + '/' + S.todos.length + '</b></div><ul id="tl"></ul><div class="todo-add"><input id="tin" placeholder="할 일 / 쓰고 싶은 것 ... Enter"></div></aside></div>';
+      '<div class="ideas"><div class="memos" id="memos"></div><aside class="todo-wrap"><div class="ttabs" id="ttabs"></div><div class="todo"><div class="todo-h"><input id="tname" spellcheck="false"><b id="tcount"></b><button class="x" id="tdel" type="button" title="이 장 삭제">&times;</button></div><ul id="tl"></ul><div class="todo-add"><input id="tin" placeholder="할 일 / 쓰고 싶은 것 ... Enter"></div><p class="todo-hint">글씨 클릭 = 줄긋기 · 더블클릭 = 수정</p></div></aside></div>';
     main.appendChild(p);
+    function curList() { return S.lists.filter(function (l) { return l.id === selL; })[0]; }
     function drawMemos() {
       var box = $('#memos', p); box.innerHTML = '';
       var nb = h('button', { 'class': 'memo new', type: 'button' }, '+ memo'); box.appendChild(nb);
@@ -414,24 +440,56 @@
         box.appendChild(el);
       });
     }
+    function drawTabs() {
+      var t = $('#ttabs', p); t.innerHTML = '';
+      S.lists.forEach(function (l) {
+        var b = h('button', { 'class': 'ttab' + (l.id === selL ? ' on' : ''), type: 'button' }, esc(l.name || 'list'));
+        b.onclick = function () { selL = l.id; drawTabs(); drawTodos(); };
+        t.appendChild(b);
+      });
+      var add = h('button', { 'class': 'ttab add', type: 'button', title: '체크리스트 장 추가' }, '+');
+      add.onclick = function () { var l = { id: uid(), name: 'list ' + (S.lists.length + 1), items: [] }; S.lists.push(l); selL = l.id; save('lists'); drawTabs(); drawTodos(); var n = $('#tname', p); n.focus(); n.select(); };
+      t.appendChild(add);
+    }
+    function count() { var L = curList(); $('#tcount', p).textContent = L.items.filter(function (t) { return t.done; }).length + '/' + L.items.length; }
     function drawTodos() {
-      var ul = $('#tl', p); ul.innerHTML = '';
-      S.todos.forEach(function (t) {
-        var li = h('li', { 'class': t.done ? 'done' : '' }, '<button class="ck' + (t.done ? ' on' : '') + '" type="button" aria-label="체크"></button><div class="t" contenteditable="true" data-hl spellcheck="false">' + clean(t.html) + '</div><button class="x" type="button" title="삭제">&times;</button>');
-        $('.ck', li).onclick = function () { t.done = !t.done; save('todos'); drawTodos(); };
-        $('.t', li).addEventListener('input', debounce(function (e) { t.html = clean(e.target.innerHTML); save('todos'); }, 250));
-        $('.t', li).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
-        $('.x', li).onclick = function () { S.todos = S.todos.filter(function (x) { return x !== t; }); save('todos'); drawTodos(); };
+      var L = curList(), ul = $('#tl', p); ul.innerHTML = '';
+      $('#tname', p).value = L.name || '';
+      L.items.forEach(function (it) {
+        var li = h('li', { 'class': it.done ? 'done' : '' }, '<button class="ck' + (it.done ? ' on' : '') + '" type="button" aria-label="체크"></button><div class="t" contenteditable="false" data-hl spellcheck="false">' + clean(it.html) + '</div><button class="x" type="button" title="삭제">&times;</button>');
+        var ck = $('.ck', li), t = $('.t', li), timer;
+        function toggle() { it.done = !it.done; li.classList.toggle('done', it.done); ck.classList.toggle('on', it.done); save('lists'); count(); }
+        ck.onclick = toggle;
+        t.addEventListener('click', function () {
+          if (t.isContentEditable || String(window.getSelection())) return;
+          clearTimeout(timer); timer = setTimeout(toggle, 230);
+        });
+        t.addEventListener('dblclick', function () {
+          clearTimeout(timer);
+          t.contentEditable = 'true'; t.classList.add('editing'); t.focus();
+          var rg = document.createRange(); rg.selectNodeContents(t); rg.collapse(false); var s = window.getSelection(); s.removeAllRanges(); s.addRange(rg);
+        });
+        t.addEventListener('blur', function () { t.contentEditable = 'false'; t.classList.remove('editing'); it.html = clean(t.innerHTML); save('lists'); });
+        t.addEventListener('input', debounce(function () { it.html = clean(t.innerHTML); save('lists'); }, 250));
+        t.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); t.blur(); } });
+        $('.x', li).onclick = function () { L.items = L.items.filter(function (x) { return x !== it; }); save('lists'); drawTodos(); };
         ul.appendChild(li);
       });
-      $('#tcount', p).textContent = S.todos.filter(function (t) { return t.done; }).length + '/' + S.todos.length;
+      count();
     }
+    $('#tname', p).addEventListener('input', function (e) { var L = curList(); L.name = e.target.value; save('lists'); var on = $('.ttab.on', p); if (on) on.textContent = L.name || 'list'; });
+    $('#tdel', p).onclick = function () {
+      var L = curList();
+      if (L.items.length && !confirm('이 체크리스트 장을 삭제할까요?')) return;
+      if (S.lists.length === 1) { L.items = []; L.name = 'checklist'; } else { S.lists = S.lists.filter(function (x) { return x !== L; }); selL = S.lists[0].id; }
+      save('lists'); drawTabs(); drawTodos();
+    };
     $('#tin', p).addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' || e.isComposing) return;
       var v = e.target.value.trim(); if (!v) return;
-      S.todos.push({ id: uid(), html: esc(v), done: false }); save('todos'); e.target.value = ''; drawTodos();
+      curList().items.push({ id: uid(), html: esc(v), done: false }); save('lists'); e.target.value = ''; drawTodos();
     });
-    drawMemos(); drawTodos();
+    drawMemos(); drawTabs(); drawTodos();
   }
 
   /* ================= BACKUP (library card) ================= */
@@ -484,12 +542,12 @@
 
   /* ================= LINKS (library card) ================= */
   function viewLinks(main) {
-    var p = h('div', { 'class': 'page' });
-    p.innerHTML = head('library', 'links', '<button class="btn pri" id="newl">+ new link</button>') + '<div class="card" style="max-width:920px"><h2 class="card-title">link <i>card</i></h2><div class="chead" style="grid-template-columns:150px 1fr"><div>category</div><div>title / url</div></div><div id="lk"></div><div class="card-foot"><span id="lkc"></span><span></span></div></div>';
+    var p = h('div', { 'class': 'page wide' });
+    p.innerHTML = head('library', 'links', '<span class="mono pos">Ctrl+V &rarr; 링크 붙여넣기 = 바로 기록</span>') + '<div class="card full"><h2 class="card-title">link <i>card</i></h2><div class="chead" style="grid-template-columns:150px 1fr"><div>category</div><div>title / url</div></div><div id="lk"></div><div class="card-foot"><span id="lkc"></span><span>// 이 화면에서 링크를 복사해 붙여넣으면 한 줄씩 쌓여요</span></div></div>';
     main.appendChild(p);
     function draw() {
       var box = $('#lk', p); box.innerHTML = '';
-      if (!S.links.length) box.innerHTML = '<div style="padding:44px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// + new link 로 링크를 추가해요</div>';
+      if (!S.links.length) box.innerHTML = '<div style="padding:70px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// 링크를 복사한 다음, 이 화면에서 Ctrl+V 해보세요</div>';
       S.links.forEach(function (l) {
         var r = h('div', { 'class': 'lk-row' }, '<div class="c"><input value="' + esc(l.cat || '') + '" placeholder="category"></div><div class="m"><input class="t" value="' + esc(l.title || '') + '" placeholder="이름"><input class="u" value="' + esc(l.url || '') + '" placeholder="https://..."><input class="o" value="' + esc(l.memo || '') + '" placeholder="메모"></div><div class="side"><button class="go" type="button" title="열기">&#8599;</button><button class="x" type="button" title="삭제">&times;</button></div>');
         var ins = $$('input', r);
@@ -503,7 +561,23 @@
       });
       $('#lkc', p).textContent = S.links.length + ' links';
     }
-    $('#newl', p).onclick = function () { S.links.unshift({ id: uid(), cat: '', title: '', url: '', memo: '' }); save('links'); draw(); var i = $('#lk .c input'); if (i) i.focus(); };
+    setPaste(function (e) {
+      if (e.target && e.target.closest && e.target.closest('input,textarea,[contenteditable="true"]')) return;
+      var txt = (e.clipboardData || window.clipboardData).getData('text/plain') || '';
+      var found = txt.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/gi) || [];
+      e.preventDefault();
+      var have = {}; S.links.forEach(function (l) { have[String(l.url || '').toLowerCase()] = 1; });
+      var fresh = [];
+      found.forEach(function (u) {
+        u = u.replace(/[)\]},.;!?]+$/, ''); if (/^www\./i.test(u)) u = 'https://' + u;
+        if (have[u.toLowerCase()]) return; have[u.toLowerCase()] = 1;
+        var host = u; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch (x) {}
+        fresh.push({ id: uid(), cat: '', title: host, url: u, memo: '' });
+      });
+      if (!found.length) { toast('링크가 아닌 것 같아요 (http:// 또는 https:// 로 시작해야 해요)'); return; }
+      if (!fresh.length) { toast('이미 기록된 링크예요'); return; }
+      S.links = fresh.concat(S.links); save('links'); draw(); toast('링크 ' + fresh.length + '개를 기록했어요');
+    });
     draw();
   }
 
@@ -523,7 +597,9 @@
       try {
         var d = JSON.parse(r.result); if (d.app !== 'archive') throw 0;
         if (!confirm('현재 내용을 이 백업 파일의 내용으로 바꿀까요?\n(지금 있는 내용은 사라져요)')) return;
+        if (!d.lists) S.lists = [];
         KEYS.forEach(function (k) { if (k !== 'meta' && d[k]) S[k] = d[k]; save(k); });
+        migrate(); save('lists');
         toast('불러왔어요'); go(cur.name === 'edit' || cur.name === 'view' ? 'chars' : cur.name, null);
       } catch (e) { toast('백업 파일이 아니에요'); }
     };
@@ -543,6 +619,7 @@
     try { if (sessionStorage.getItem('ar-splash')) document.body.classList.add('nosplash'); else sessionStorage.setItem('ar-splash', '1'); } catch (e) {}
     DB.open().then(function () { return Promise.all(KEYS.map(function (k) { return DB.get(k); })); }).then(function (vals) {
       KEYS.forEach(function (k, i) { if (vals[i] != null) S[k] = vals[i]; });
+      migrate();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       go('home');
       var hasData = S.chars.length || S.memos.length || S.backups.length || S.links.length;
