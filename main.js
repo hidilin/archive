@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -21,9 +22,28 @@ function create() {
     if (/^https?:/i.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
 }
+
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', (info) => {
+    dialog.showMessageBox(win, {
+      type: 'info', buttons: ['지금 다시 시작', '나중에'], defaultId: 0, cancelId: 1,
+      title: '(archive)', message: '새 버전(' + info.version + ')이 준비됐어요',
+      detail: '지금 다시 시작하면 바로 새 버전으로 열려요. 나중에를 고르면 앱을 끌 때 자동으로 바뀌어요.'
+    }).then((r) => { if (r.response === 0) autoUpdater.quitAndInstall(); });
+  });
+  autoUpdater.on('error', () => {});
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  check();
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
+
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
   create();
+  setupUpdates();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) create(); });
 });
 app.on('window-all-closed', () => app.quit());
