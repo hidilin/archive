@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -14,10 +17,12 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: set version from run number
+        run: npm version 1.0.${{ github.run_number }} --no-git-tag-version
       - run: npm run dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: archive-windows
-          path: |
-            dist/archive-setup.exe
-            dist/archive-portable.exe
+          path: dist/archive-setup.exe
