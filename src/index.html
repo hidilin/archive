@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>(archive)</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Chiron+Hei+HK:wght@400;500;700&family=Nanum+Pen+Script&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Chiron+Hei+HK:wght@400;500;700&family=DM+Serif+Display&family=Special+Elite&family=Nanum+Myeongjo:wght@400;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,16 +24,22 @@
   <a class="brand" data-go="home" href="#"><svg><use href="#i-floppy"/></svg><span>(archive)</span></a>
   <nav id="gnav">
     <a data-go="chars" href="#">characters</a>
+    <a data-go="idcard" href="#">id card</a>
+    <a data-go="write" href="#">writing</a>
+    <a data-go="talk" href="#">records</a>
+    <a data-go="relmap" href="#">relations</a>
+    <a data-go="world" href="#">world</a>
     <a data-go="ideas" href="#">ideas</a>
     <a data-go="links" href="#">links</a>
     <a data-go="backup" href="#">backup</a>
   </nav>
   <span class="grow"></span>
+  <button class="lnk" id="themebtn" type="button" data-theme-toggle>theme</button>
   <div class="dmenu">
     <button class="lnk" id="dbtn" type="button">data</button>
     <div class="dpop" id="dpop" hidden>
-      <button type="button" id="d-exp">-&gt; 백업 파일로 저장</button>
-      <button type="button" id="d-imp">&lt;- 백업 파일 불러오기</button>
+      <button type="button" id="d-exp">-&gt; save backup file</button>
+      <button type="button" id="d-imp">&lt;- load backup file</button>
       <p id="d-last"></p>
     </div>
   </div>
@@ -42,8 +48,10 @@
 
 <main id="main"></main>
 
-<button id="hl" type="button" hidden title="선택한 글자를 파란색으로 (한 번 더 누르면 해제)">A</button>
+<button id="hl" type="button" hidden title="blue highlight (click again to undo)">A</button>
 <div id="toast"></div>
+<script src="lib/html2canvas.min.js"></script>
 <script src="app.js"></script>
+<script src="features.js"></script>
 </body>
 </html>

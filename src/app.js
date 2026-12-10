@@ -67,8 +67,8 @@
       });
     }
   };
-  var S = { chars: [], memos: [], todos: [], lists: [], backups: [], links: [], meta: {} };
-  var KEYS = ['chars', 'memos', 'todos', 'lists', 'backups', 'links', 'meta'];
+  var S = { chars: [], memos: [], todos: [], lists: [], backups: [], links: [], ids: [], docs: [], talks: [], maps: [], world: [], meta: {} };
+  var KEYS = ['chars', 'memos', 'todos', 'lists', 'backups', 'links', 'ids', 'docs', 'talks', 'maps', 'world', 'meta'];
   var pending = {};
   var flush = debounce(function () { Object.keys(pending).forEach(function (k) { DB.set(k, S[k]); }); pending = {}; }, 350);
   function save(k) { pending[k] = 1; flush(); }
@@ -101,13 +101,14 @@
   function pickImage(maxW, maxH) {
     return new Promise(function (res) {
       var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
-      i.onchange = function () { var f = i.files[0]; if (!f) return res(null); fileToData(f, maxW, maxH).then(res, function () { toast('사진을 읽을 수 없어요'); res(null); }); };
+      i.onchange = function () { var f = i.files[0]; if (!f) return res(null); fileToData(f, maxW, maxH).then(res, function () { toast('Cannot read that image'); res(null); }); };
       i.click();
     });
   }
 
   /* ================= router ================= */
   var cur = { name: 'home', id: null };
+  var VIEWS = {};
   var pasteFn = null;
   function setPaste(fn) { if (pasteFn) document.removeEventListener('paste', pasteFn); pasteFn = fn; if (fn) document.addEventListener('paste', fn); }
   function go(name, id) {
@@ -122,35 +123,44 @@
     });
     var main = $('#main'); main.innerHTML = '';
     window.scrollTo(0, 0);
-    ({ home: viewHome, chars: viewChars, view: viewChar, edit: viewEdit, ideas: viewIdeas, backup: viewBackup, links: viewLinks }[name] || viewHome)(main);
+    (VIEWS[name] || viewHome)(main);
   }
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-go]');
     if (a) { e.preventDefault(); go(a.dataset.go, a.dataset.id); }
   });
 
-  /* ================= HOME (case file) ================= */
+  /* ================= HOME (file drawer) ================= */
+  var MENU = [
+    ['chars', 'characters', 'files'], ['idcard', 'id card', ''], ['write', 'writing', ''],
+    ['talk', 'records', ''], ['relmap', 'relations', ''], ['world', 'world', ''],
+    ['ideas', 'ideas', ''], ['links', 'links', ''], ['backup', 'backup', '']
+  ];
+  function menuCount(k) {
+    var m = { chars: S.chars, idcard: S.ids, write: S.docs, talk: S.talks, relmap: S.maps, world: (S.world[0] && S.world[0].tabs) || [], ideas: S.memos, links: S.links, backup: S.backups }[k];
+    return m ? m.length : 0;
+  }
   function viewHome(main) {
     var n = S.chars.length;
+    var fol = MENU.map(function (m, i) {
+      return '<button class="dr-f" type="button" data-pull="' + m[0] + '" style="--i:' + i + ';--c:var(--t' + (i % 9 + 1) + ');--tx:' + ((i % 4) * 25.5) + '%">' +
+        '<span class="dr-tab"><b>' + pad(i + 1) + '</b>' + m[1] + '</span>' +
+        '<span class="dr-meta">' + menuCount(m[0]) + ' files</span></button>';
+    }).join('');
     main.innerHTML =
-      '<section class="stage">' +
-      '<div class="f-back"><div class="f-tab"><span>case file</span><b>No.' + pad(n, 3) + '</b></div><div class="f-tab2">archive</div></div>' +
-      '<div class="f-sheet">' +
-        '<div class="s-meta"><span>archive</span><span>' + today() + '</span></div>' +
-        '<h1 class="home-title">(archive)</h1>' +
-        '<div class="s-line"><span>characters <b>' + n + '</b></span><span>memos <b>' + S.memos.length + '</b></span><span>cards <b>' + S.backups.length + '</b></span></div>' +
-      '</div>' +
-      '<svg class="pclip" viewBox="0 0 24 84" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M17 30V68a8 8 0 0 1-16 0V16a6 6 0 0 1 12 0V62a3 3 0 0 1-6 0V28"/></svg>' +
-      '<div class="f-front">' +
-        tile('chars', '01', 'i-floppy', 'characters', '캐릭터') +
-        tile('ideas', '02', 'i-cassette', 'ideas', '아이디어') +
-        tile('links', '03', 'i-radio', 'links', '링크') +
-        tile('backup', '04', 'i-cd', 'backup', '백업') +
-      '</div>' +
+      '<section class="drawer">' +
+      '<h1 class="home-title">(archive)</h1>' +
+      '<div class="dr-stack">' + fol + '</div>' +
+      '<div class="dr-front"><i></i><i></i><i></i></div>' +
+      '<button class="dr-theme" type="button" data-theme-toggle>theme</button>' +
       '</section>';
-  }
-  function tile(go_, no, icon, name, ko) {
-    return '<button class="tile" type="button" data-go="' + go_ + '"><span class="no">' + no + '</span><svg><use href="#' + icon + '"/></svg><span><h2>' + name + '</h2><small>' + ko + '</small></span></button>';
+    var tb = $('.dr-theme', main); if (tb) tb.textContent = 'theme: ' + (S.meta.theme === 'vintage' ? 'vintage' : 'mono');
+    $$('.dr-f', main).forEach(function (f) {
+      f.addEventListener('click', function () {
+        f.classList.add('pull'); main.querySelector('.drawer').classList.add('leaving');
+        setTimeout(function () { go(f.dataset.pull); }, 380);
+      });
+    });
   }
 
   /* ================= page head ================= */
@@ -162,11 +172,11 @@
   function viewChars(main) {
     var arr = S.chars;
     var p = h('div', { 'class': 'page' });
-    p.innerHTML = head('archive', 'characters', '<span class="mono pos">' + arr.length + ' files</span><button class="sq" data-rprev aria-label="이전"><svg style="transform:scaleX(-1)"><use href="#i-arrow"/></svg></button><button class="sq" data-rnext aria-label="다음"><svg><use href="#i-arrow"/></svg></button><button class="btn pri" id="newchar">+ new</button>') +
+    p.innerHTML = head('archive', 'characters', '<span class="mono pos">' + arr.length + ' files</span><button class="sq" data-rprev aria-label="prev"><svg style="transform:scaleX(-1)"><use href="#i-arrow"/></svg></button><button class="sq" data-rnext aria-label="next"><svg><use href="#i-arrow"/></svg></button><button class="btn pri" id="newchar">+ new</button>') +
       '<div class="rail" tabindex="0" data-rail></div><div class="progress"><i data-bar></i></div>';
     main.appendChild(p);
     var rail = $('[data-rail]', p);
-    if (!arr.length) { rail.innerHTML = '<p class="empty">// 아직 캐릭터가 없어요. 오른쪽 위 + new 로 첫 캐릭터를 만들어요.</p>'; }
+    if (!arr.length) { rail.innerHTML = '<p class="empty">// no characters yet — press + new</p>'; }
     arr.forEach(function (c, i) {
       var a = h('button', { 'class': 'rc', type: 'button', title: c.ko || c.en || '', 'data-go': 'view', 'data-id': c.id });
       a.style.setProperty('--i', Math.min(i, 12));
@@ -202,7 +212,7 @@
       { k: 'nmean', l: '이름의 뜻', t: 'a' }, { k: 'nother', l: '이름 · 그 외' },
       { k: 'birth', l: '생년월일', h: 1 }, { k: 'zodiac', l: '별자리', h: 1 }, { k: 'bflower', l: '탄생화 / 의미', h: 1 }, { k: 'bstone', l: '탄생석 / 의미', h: 1 }, { k: 'bother', l: '생일 · 그 외' },
       { k: 'age', l: '나이', h: 1 }, { k: 'hw', l: '신장 / 체중', h: 1, p: 'cm / kg' }, { k: 'blood', l: '혈액형', h: 1 }, { k: 'relig', l: '종교', h: 1 },
-      { k: 'nation', l: '국적 / 거주지' }, { k: 'race', l: '종족' }, { k: 'era', l: '시대', h: 1 }, { k: 'job', l: '직업', h: 1 }, { k: 'hobby', l: '취미' }, { k: 'src', l: '출처' }, { k: 'etc', l: '기타', t: 'a' }] },
+      { k: 'nation', l: '국적 / 거주지' }, { k: 'race', l: '종족' }, { k: 'gender', l: '성별', h: 1 }, { k: 'affil', l: '소속' }, { k: 'era', l: '시대', h: 1 }, { k: 'job', l: '직업', h: 1 }, { k: 'hobby', l: '취미' }, { k: 'src', l: '출처' }, { k: 'quote', l: '인용구 / 대사', t: 'a' }, { k: 'etc', l: '기타', t: 'a' }] },
     { id: 'detail', title: '세부 설정', en: 'DETAIL', f: [
       { k: 'fam', l: '가족 관계', p: '예) 2남 1녀 중 둘째' }, { k: 'famset', l: '가족 설정', t: 'a', p: '부모님/형제자매 설정, 가족간 사이, 분위기 등' },
       { k: 'edu', l: '최종 학력' }, { k: 'eduset', l: '교육 설정', t: 'a', p: '전공/성적/배워본 것/잘하는 과목, 못하는 과목 등' },
@@ -264,10 +274,11 @@
     var fig = function (u, cap) { return u ? '<figure class="cs-fig"><img src="' + esc(u) + '" alt=""><figcaption>' + cap + '</figcaption></figure>' : ''; };
     var media = fig(d.img1, 'FULL / HALF') + fig(d.img2, 'HEAD');
     var bgm = d.bgmt ? '<span>BGM &#9835; ' + (d.bgml ? '<a href="' + esc(d.bgml) + '" target="_blank" rel="noopener">' + esc(d.bgmt) + '</a>' : esc(d.bgmt)) + '</span>' : '<span></span>';
-    var o = '<div class="cs"><div class="cs-head"><span>CHARACTER FILE' + (d.no ? ' <b>No.' + esc(d.no) + '</b>' : '') + '</span>' + bgm + '</div>';
-    o += '<div class="cs-top"><p class="cs-name">' + esc(d.ko || d.en || '이름 없음') + '</p>';
+    var o = '<div class="cs">';
+    o += '<div class="cs-top"><p class="cs-name">' + esc(d.ko || d.en || 'Untitled') + '</p>';
     var en = [d.en, d.hanja, d.orig].filter(Boolean).join('  /  '); if (en) o += '<p class="cs-en">' + esc(en) + '</p>';
     if (d.sub) o += '<p class="cs-sub">' + esc(d.sub) + '</p>';
+    if (d.bgmt) o += '<p class="cs-bgm">&#9835; ' + (d.bgml ? '<a href="' + esc(d.bgml) + '" target="_blank" rel="noopener">' + esc(d.bgmt) + '</a>' : esc(d.bgmt)) + '</p>';
     o += '</div><div class="cs-grid' + (media ? '' : ' nm') + '">' + (media ? '<div class="cs-media">' + media + '</div>' : '') + '<div class="cs-main">';
     SECS.forEach(function (s, i) {
       var body = '';
@@ -292,15 +303,219 @@
   }
   function findChar(id) { for (var i = 0; i < S.chars.length; i++) if (S.chars[i].id === id) return S.chars[i]; return null; }
 
+  var PSTYLE = ['photo', 'polaroid', 'tape', 'clip'];
+  function pileHTML(p, editing) {
+    var im = p.imgs || [], u = im[(p.i || 0) % (im.length || 1)] || '';
+    return '<div class="pile ps-' + (p.st || 'photo') + (editing ? ' ed' : '') + '" data-pid="' + p.id + '" style="left:' + p.x + '%;top:' + p.y + '%;width:' + p.w + '%">' +
+      '<div class="ph"><img alt="" draggable="false" src="' + esc(u) + '">' + (im.length > 1 && editing !== null ? '<b class="cnt">' + (((p.i || 0) % im.length) + 1) + '/' + im.length + '</b>' : '') + '</div>' +
+      (p.st === 'tape' ? '<i class="tp"></i>' : p.st === 'clip' ? '<i class="cl"></i>' : '') + '</div>';
+  }
+  /* split the sheet into fixed-size pages (W x H px) */
+  function paginate(c, W, H, noclip) {
+    var tmp = h('div'); tmp.innerHTML = sheet(c);
+    var blocks = [], t = $('.cs-top', tmp), md = $('.cs-media', tmp);
+    if (t) blocks.push(t); if (md) blocks.push(md);
+    $$('.cs-sec', tmp).forEach(function (x) { blocks.push(x); });
+    var host = h('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0'; document.body.appendChild(host);
+    var imgs = $$('img', tmp); imgs.forEach(function (im) { host.appendChild(im.cloneNode(false)); });
+    var waits = $$('img', host).map(function (im) { return im.complete && im.naturalWidth ? 0 : new Promise(function (r) { im.onload = im.onerror = r; }); });
+    waits.push(document.fonts && document.fonts.ready ? document.fonts.ready : 0);
+    host.innerHTML = '';
+    var pages = [], pg, bd;
+    function newPage() {
+      pg = h('div', { 'class': 'pg cs' }); pg.style.width = W + 'px'; pg.style.height = H + 'px';
+      pg.innerHTML = '<div class="pgb"></div><div class="pgn">' + pad(pages.length + 1) + '</div>' + (pages.length === 0 && !noclip ? '<i class="cf-clip"></i>' : '');
+      host.appendChild(pg); bd = pg.firstChild; pages.push(pg);
+    }
+    function over() { return bd.scrollHeight > bd.clientHeight + 1; }
+    function place(node) {
+      bd.appendChild(node); if (!over()) return;
+      var tbl = node.querySelector('table.cs-t'), rows = tbl ? $$('tr', tbl).filter(function (r) { return !r.closest('thead'); }) : [];
+      var orig = node.cloneNode(true);
+      if (rows.length > 1) {
+        var gone = [];
+        while (rows.length > 1 && over()) { var r = rows.pop(); gone.unshift(r); r.parentNode.removeChild(r); }
+        while (rows.length > 1 && rows[rows.length - 1].classList.contains('g')) { var g = rows.pop(); gone.unshift(g); g.parentNode.removeChild(g); }
+        if (!over()) {
+          var cont = orig; $$('tr', cont).forEach(function (r) { if (!r.closest('thead')) r.parentNode.removeChild(r); });
+          var tb = $('table', cont), body2 = $('tbody', tb) || tb; gone.forEach(function (r) { body2.appendChild(r); });
+          var sp = $('h3 span', cont); if (sp) sp.textContent += ' (cont.)';
+          newPage(); place(cont); return;
+        }
+      }
+      if (bd.children.length > 1) { bd.removeChild(node); newPage(); place(orig); }
+    }
+    return Promise.all(waits).then(function () {
+      newPage(); blocks.forEach(place);
+      pages.forEach(function (p) { host.removeChild(p); });
+      host.remove();
+      return pages;
+    });
+  }
+  function caseHTML(c, editing, sp) {
+    return '<div class="cf"><div class="spread" id="spread"></div><div class="piles">' + (c.piles || []).filter(function (p) { return (p.sp || 0) === sp; }).map(function (p) { return pileHTML(p, editing); }).join('') + '</div></div>';
+  }
   function viewChar(main) {
     var c = findChar(cur.id); if (!c) return go('chars');
-    var p = h('div', { 'class': 'page' });
-    p.innerHTML = '<div class="view-bar"><button class="btn" data-go="chars">&lt;- characters</button><span class="grow"></span><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div><div style="margin-top:22px">' + sheet(c) + '</div>';
+    if (!c.piles) c.piles = [];
+    var p = h('div', { 'class': 'page wide cfpage' }), editing = false, sel = null, sp = 0, pages = [];
+    p.innerHTML = '<div class="view-bar"><button class="btn" data-go="chars">&lt;- characters</button><span class="grow"></span>' +
+      '<button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button><span class="grow"></span>' +
+      '<button class="btn" id="addph">+ photo</button><button class="btn" id="lay">layout</button><button class="btn" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
+      '<div class="pbar" id="pbar" hidden><span>drag to move</span><label>size <input type="range" id="p-w" min="8" max="45"></label><button class="btn sm" id="p-st">style</button><button class="btn sm" id="p-add">+ add photo to stack</button><button class="btn sm" id="p-del">delete</button></div>' +
+      '<div id="stage"></div>';
     main.appendChild(p);
+    var stage = $('#stage', p), bar = $('#pbar', p);
+    function find(id) { return (c.piles || []).filter(function (x) { return x.id === id; })[0]; }
+    function calc() {
+      var top = stage.getBoundingClientRect().top + window.scrollY, avW = stage.clientWidth - 28, avH = window.innerHeight - 20 - (stage.getBoundingClientRect().top) - 28;
+      return { W: Math.floor(avW / 2), H: Math.max(420, Math.floor(avH)) };
+    }
+    function paginateAll() { var g = calc(); return paginate(c, g.W, g.H).then(function (pp) { if (!document.body.contains(stage)) return; pages = pp; if (sp > Math.ceil(pages.length / 2) - 1) sp = Math.max(0, Math.ceil(pages.length / 2) - 1); }); }
+    function draw() {
+      stage.innerHTML = caseHTML(c, editing, sp);
+      var spr = $('#spread', stage), a = pages[sp * 2], b = pages[sp * 2 + 1];
+      spr.appendChild(a); if (b) spr.appendChild(b); else { var bl = h('div', { 'class': 'pg cs blank' }); bl.style.width = a.style.width; bl.style.height = a.style.height; spr.appendChild(bl); }
+      var n = Math.ceil(pages.length / 2); $('#pn', p).textContent = (sp * 2 + 1) + (b ? '-' + (sp * 2 + 2) : '') + ' / ' + pages.length;
+      $('#pv', p).disabled = sp <= 0; $('#nx', p).disabled = sp >= n - 1; upBar();
+    }
+    function upBar() {
+      bar.hidden = !editing; var q = sel && find(sel);
+      $$('input,button', bar).forEach(function (x) { x.disabled = !q; });
+      if (q) { $('#p-w', bar).value = q.w; var el = $('[data-pid="' + sel + '"]', stage); if (el) el.classList.add('sel'); }
+    }
+    function full() { if (document.body.contains(stage)) paginateAll().then(function () { if (pages.length && document.body.contains(stage)) draw(); }); }
+    function flip(d) { var n = Math.ceil(pages.length / 2); if (sp + d >= 0 && sp + d < n) { sp += d; sel = null; draw(); } }
+    full();
+    var rz = debounce(full, 250); window.addEventListener('resize', function r() { if (!document.body.contains(stage)) return window.removeEventListener('resize', r); rz(); });
+    document.addEventListener('keydown', function k(e) { if (!document.body.contains(stage)) return document.removeEventListener('keydown', k); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); });
+    $('#pv', p).onclick = function () { flip(-1); }; $('#nx', p).onclick = function () { flip(1); };
     $('#delchar', p).onclick = function () {
-      if (!confirm('이 캐릭터를 삭제할까요?\n(되돌릴 수 없어요. 먼저 data > 백업 파일로 저장해 두면 안전해요.)')) return;
+      if (!confirm('Delete this character?\n(Cannot be undone. Save a backup from the data menu first.)')) return;
       S.chars = S.chars.filter(function (x) { return x.id !== c.id; }); save('chars'); go('chars');
     };
+    $('#addph', p).onclick = function () {
+      pickImage(1200, 1200).then(function (u) {
+        if (!u) return; var n = c.piles.length;
+        var q = { id: uid(), sp: sp, x: 62 + (n % 3) * 4, y: 6 + (n % 4) * 9, w: 18, st: PSTYLE[n % 4], imgs: [u], i: 0 };
+        c.piles.push(q); save('chars'); sel = q.id; editing = true; $('#lay', p).textContent = 'layout done'; draw(); toast('Photo added - drag to place it');
+      });
+    };
+    $('#lay', p).onclick = function () { editing = !editing; this.textContent = editing ? 'layout done' : 'layout'; if (!editing) sel = null; draw(); };
+    $('#p-w', bar).oninput = function () { var q = find(sel); if (q) { q.w = +this.value; save('chars'); $('[data-pid="' + sel + '"]', stage).style.width = q.w + '%'; } };
+    $('#p-st', bar).onclick = function () { var q = find(sel); if (q) { q.st = PSTYLE[(PSTYLE.indexOf(q.st) + 1) % 4]; save('chars'); draw(); } };
+    $('#p-add', bar).onclick = function () { var q = find(sel); if (q) pickImage(1200, 1200).then(function (u) { if (u) { q.imgs.push(u); save('chars'); draw(); } }); };
+    $('#p-del', bar).onclick = function () { if (sel && confirm('Delete this photo stack?')) { c.piles = c.piles.filter(function (x) { return x.id !== sel; }); sel = null; save('chars'); draw(); } };
+    var drag = null;
+    stage.addEventListener('pointerdown', function (e) {
+      var el = e.target.closest('.pile'); if (!el || !editing) return;
+      sel = el.dataset.pid; var q = find(sel), pp = $('.piles', stage).getBoundingClientRect();
+      drag = { q: q, el: el, sx: e.clientX, sy: e.clientY, ox: q.x, oy: q.y, pw: pp.width, ph: pp.height, mv: false };
+      $$('.pile.sel', stage).forEach(function (x) { x.classList.remove('sel'); }); el.classList.add('sel'); upBar(); e.preventDefault();
+    });
+    window.addEventListener('pointermove', function mv(e) {
+      if (!document.body.contains(stage)) return window.removeEventListener('pointermove', mv);
+      if (!drag) return; drag.mv = true;
+      drag.q.x = Math.max(-5, Math.min(100, drag.ox + (e.clientX - drag.sx) / drag.pw * 100));
+      drag.q.y = Math.max(-3, Math.min(100, drag.oy + (e.clientY - drag.sy) / drag.ph * 100));
+      drag.el.style.left = drag.q.x + '%'; drag.el.style.top = drag.q.y + '%';
+    });
+    window.addEventListener('pointerup', function () { if (drag && drag.mv) save('chars'); drag = null; });
+    stage.addEventListener('click', function (e) {
+      var el = e.target.closest('.pile'); if (!el || editing) return;
+      var q = find(el.dataset.pid); if (!q || (q.imgs || []).length < 2) return;
+      el.classList.add('flip');
+      setTimeout(function () { q.i = ((q.i || 0) + 1) % q.imgs.length; save('chars'); var n = h('div', null, pileHTML(q, false)).firstChild; n.classList.add('flipin'); el.replaceWith(n); }, 170);
+    });
+    $('#dl', p).onclick = function () { downloadDialog(c); };
+  }
+  function exportPages(c) {
+    var W = 794, H = 1122, sc = 2, wait = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return paginate(c, W, H, false).then(function (pg) {
+    var host = h('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0';
+    pg.forEach(function (el, i) {
+      var spn = i >> 1, side = i & 1, ov = h('div', { 'class': 'piles' });
+      (c.piles || []).forEach(function (q) {
+        if ((q.sp || 0) !== spn) return; var ctr = q.x + q.w / 2; if (ctr < side * 50 || ctr >= side * 50 + 50) return;
+        ov.innerHTML += pileHTML({ id: q.id, x: (q.x - side * 50) * 2, y: q.y, w: q.w * 2, st: q.st, imgs: [(q.imgs || [])[(q.i || 0) % (q.imgs || [1]).length]], i: 0 }, null);
+      });
+      el.style.boxShadow = 'none'; el.style.border = '0'; el.style.background = getComputedStyle(document.body).getPropertyValue('--paper-hi').trim() || '#fff'; el.appendChild(ov); host.appendChild(el);
+    });
+    document.body.appendChild(host);
+    var bg = getComputedStyle(document.body).getPropertyValue('--paper-hi').trim() || '#fff';
+    return wait.then(function () {
+      return pg.reduce(function (pr, el) { return pr.then(function (arr) { return html2canvas(el, { scale: sc, backgroundColor: bg, useCORS: true, logging: false }).then(function (cv) { arr.push(cv); return arr; }); }); }, Promise.resolve([]));
+    }).then(function (arr) { host.remove(); return arr; }, function (er) { host.remove(); throw er; });
+    });
+  }
+
+  /* ----- download (A4) ----- */
+  function downloadDialog(c) {
+    var nm = (c.ko || c.en || 'character').replace(/[\\/:*?"<>|]/g, '');
+    var m = h('div', { 'class': 'modal' }, '<div class="mbox"><h3>download · A4</h3><p>choose a format</p>' +
+      '<div class="mopts"><button class="btn" data-f="pdf">PDF</button><button class="btn" data-f="jpg">JPG</button><button class="btn" data-f="txt">TEXT</button><button class="btn" data-f="x">cancel</button></div><p class="mnote" id="mn"></p></div>');
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) {
+      var f = e.target.dataset && e.target.dataset.f; if (!f && e.target === m) f = 'x'; if (!f) return;
+      if (f === 'x') return m.remove();
+      var note = $('#mn', m); note.textContent = 'working...';
+      var done = function () { m.remove(); }, fail = function (er) { note.textContent = 'failed: ' + er; };
+      if (f === 'txt') { download(new Blob([sheetText(c)], { type: 'text/plain;charset=utf-8' }), nm + '.txt'); return done(); }
+      exportPages(c).then(function (pg) {
+        if (f === 'jpg') { pg.forEach(function (cv, i) { cv.toBlob(function (b) { download(b, nm + (pg.length > 1 ? '_' + (i + 1) : '') + '.jpg'); }, 'image/jpeg', .92); }); done(); }
+        else { makePdf(pg).then(function (b) { download(b, nm + '.pdf'); done(); }); }
+      }).catch(fail);
+    });
+  }
+  function download(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); URL.revokeObjectURL(a.href); }, 800); }
+  function strip(html) { var t = document.createElement('div'); t.innerHTML = String(html || '').replace(/<br\s*\/?>/gi, '\n'); return t.textContent; }
+  function sheetText(d) {
+    var o = [], L = function (l, v) { v = strip(v).trim(); if (v) o.push(l + ': ' + v); };
+    o.push('CHARACTER FILE' + (d.no ? ' No.' + d.no : '')); o.push(''); L('이름', d.ko); L('영문', d.en); L('부제', d.sub); o.push('');
+    SECS.forEach(function (s) {
+      var b = [];
+      if (s.rep) (d[s.rep] || []).forEach(function (r) { var t = [r.name, r.rel, r.memo, r.v, r.cap, r.type === 'link' ? r.url : ''].filter(Boolean).join(' / '); if (t) b.push('  - ' + strip(t)); });
+      else s.f.forEach(function (f) { var v = strip(d[f.k]).trim(); if (v) b.push('  ' + f.l + ': ' + v); });
+      if (b.length) { o.push('[' + s.title + ']'); o = o.concat(b); o.push(''); }
+    });
+    return o.join('\r\n');
+  }
+  function pagesOf(node, sc) {
+    var W = 794, A4 = 1122;
+    var wrap = h('div', null); wrap.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + W + 'px';
+    var cl = node.cloneNode(true); cl.style.width = W + 'px'; cl.style.maxWidth = 'none'; cl.classList.add('exp'); wrap.appendChild(cl);
+    var th = document.body.getAttribute('data-theme'); wrap.setAttribute('data-theme', th); document.body.appendChild(wrap);
+    var wait = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return wait.then(function () { return html2canvas(cl, { scale: sc, backgroundColor: getComputedStyle(document.body).getPropertyValue('--paper-hi').trim() || '#fff', useCORS: true }); }).then(function (cv) {
+      wrap.remove();
+      var ph = A4 * sc, n = Math.max(1, Math.ceil(cv.height / ph)), out = [];
+      for (var i = 0; i < n; i++) {
+        var p = document.createElement('canvas'); p.width = W * sc; p.height = ph; var g = p.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, p.width, p.height); g.drawImage(cv, 0, i * ph, cv.width, ph, 0, 0, p.width, ph); out.push(p);
+      }
+      return out;
+    });
+  }
+  function makePdf(pages) {
+    var enc = new TextEncoder(), parts = [], off = [], len = 0;
+    function put(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
+    function obj(n, body) { off[n] = len; put(n + ' 0 obj\n'); put(body); put('\nendobj\n'); }
+    put('%PDF-1.4\n');
+    var jp = pages.map(function (cv) { var d = cv.toDataURL('image/jpeg', .9).split(',')[1], bin = atob(d), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return { u: u, w: cv.width, h: cv.height }; });
+    var N = jp.length, kids = [], PW = 595.28, PH = 841.89;
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    for (var i = 0; i < N; i++) kids.push((3 + i * 3) + ' 0 R');
+    obj(2, '<< /Type /Pages /Count ' + N + ' /Kids [' + kids.join(' ') + '] >>');
+    jp.forEach(function (j, i) {
+      var pn = 3 + i * 3, cn = pn + 1, im = pn + 2;
+      obj(pn, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + cn + ' 0 R >>');
+      var cs = 'q ' + PW + ' 0 0 ' + PH + ' 0 0 cm /Im0 Do Q'; obj(cn, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+      off[im] = len; put(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + j.w + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.u.length + ' >>\nstream\n'); put(j.u); put('\nendstream\nendobj\n');
+    });
+    var total = 3 + N * 3, xr = len; put('xref\n0 ' + total + '\n0000000000 65535 f \n');
+    for (var k = 1; k < total; k++) put(pad(off[k], 10) + ' 00000 n \n');
+    put('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF');
+    return Promise.resolve(new Blob(parts, { type: 'application/pdf' }));
   }
 
   /* ----- editor ----- */
@@ -335,9 +550,9 @@
     var d = findChar(cur.id); if (!d) return go('chars');
     var p = h('div', { 'class': 'page' });
     p.innerHTML = '<div class="view-bar"><button class="btn" data-go="chars">&lt;- characters</button><span class="mono pos" id="saved">저장됨</span><span class="grow"></span><button class="btn pri" data-go="view" data-id="' + d.id + '">done -&gt;</button></div>' +
-      '<div class="ed" style="margin-top:14px"><div class="ed-form" id="form"></div><div class="ed-pv" id="pv"></div></div>';
+      '<div class="ed one" style="margin-top:14px"><div class="ed-form" id="form"></div></div>';
     main.appendChild(p);
-    var form = $('#form', p), pv = $('#pv', p);
+    var form = $('#form', p);
     function build() {
       var o = '<div class="fsec" style="margin-top:6px"><h4><span>파일 정보 · 이미지</span><i>HEADER</i></h4><div class="fgrid">' + HEAD.map(function (f) { return fieldHTML(f, d); }).join('') + '</div>' +
         imgField('card', '캐릭터 카드 이미지', '목록에 뜨는 세로 1:2 사진 (예: 800x1600)', d) +
@@ -351,9 +566,8 @@
       });
       form.innerHTML = o;
     }
-    function refresh() { pv.innerHTML = sheet(d); }
     var mark = debounce(function () { var s = $('#saved'); if (s) s.textContent = '저장됨'; }, 500);
-    function changed() { save('chars'); var s = $('#saved'); if (s) s.textContent = '저장 중...'; mark(); refresh(); }
+    function changed() { save('chars'); var s = $('#saved'); if (s) s.textContent = '저장 중...'; mark(); }
     form.addEventListener('input', function (e) {
       var t = e.target;
       if (t.dataset.k) { d[t.dataset.k] = t.value; var sw = t.parentNode.querySelector('.sw'); if (sw) sw.style.background = hexOf(t.value) || 'transparent'; }
@@ -369,7 +583,7 @@
       else if (t.dataset.unpick) { delete d[t.dataset.unpick]; build(); changed(); }
       else if (t.dataset.rpick) { var id = t.dataset.rpick, i = +t.dataset.i; pickImage(1400, 1400).then(function (u) { if (u) { d[id][i].url = u; build(); changed(); } }); }
     });
-    build(); refresh();
+    build();
   }
 
   /* ================= highlight (blue) ================= */
@@ -424,7 +638,7 @@
     if (!selL || !S.lists.some(function (l) { return l.id === selL; })) selL = S.lists[0].id;
     var p = h('div', { 'class': 'page' });
     p.innerHTML = head('notes', 'ideas', '<span class="mono pos">drag text &rarr; <b style="color:var(--blue)">A</b> = blue</span>') +
-      '<div class="ideas"><div class="memos" id="memos"></div><aside class="todo-wrap"><div class="ttabs" id="ttabs"></div><div class="todo"><div class="todo-h"><input id="tname" spellcheck="false"><b id="tcount"></b><button class="x" id="tdel" type="button" title="이 장 삭제">&times;</button></div><ul id="tl"></ul><div class="todo-add"><input id="tin" placeholder="할 일 / 쓰고 싶은 것 ... Enter"></div><p class="todo-hint">글씨 클릭 = 줄긋기 · 더블클릭 = 수정</p></div></aside></div>';
+      '<div class="ideas"><div class="memos" id="memos"></div><aside class="todo-wrap"><div class="ttabs" id="ttabs"></div><div class="todo"><div class="todo-h"><input id="tname" spellcheck="false"><b id="tcount"></b><button class="x" id="tdel" type="button" title="delete this tab">&times;</button></div><ul id="tl"></ul><div class="todo-add"><input id="tin" placeholder="to do ... Enter"></div><p class="todo-hint">click = strike · double-click = edit</p></div></aside></div>';
     main.appendChild(p);
     function curList() { return S.lists.filter(function (l) { return l.id === selL; })[0]; }
     function drawMemos() {
@@ -434,9 +648,9 @@
       S.memos.forEach(function (m, i) {
         var el = h('div', { 'class': 'memo' });
         el.style.setProperty('--r', ((hash(m.id) % 11) - 5) / 10 + 'deg');
-        el.innerHTML = '<div class="memo-h"><span>No.' + pad(S.memos.length - i, 3) + ' · ' + esc(m.date || '') + '</span><button class="x" type="button" title="삭제">&times;</button></div><div class="memo-b" contenteditable="true" data-hl spellcheck="false">' + clean(m.html) + '</div>';
+        el.innerHTML = '<div class="memo-h"><span>No.' + pad(S.memos.length - i, 3) + ' · ' + esc(m.date || '') + '</span><button class="x" type="button" title="delete">&times;</button></div><div class="memo-b" contenteditable="true" data-hl spellcheck="false">' + clean(m.html) + '</div>';
         $('.memo-b', el).addEventListener('input', debounce(function (e) { m.html = clean(e.target.innerHTML); save('memos'); }, 250));
-        $('.x', el).onclick = function () { if (m.html && m.html.replace(/<[^>]*>/g, '').trim() && !confirm('이 메모를 지울까요?')) return; S.memos = S.memos.filter(function (x) { return x !== m; }); save('memos'); drawMemos(); };
+        $('.x', el).onclick = function () { if (m.html && m.html.replace(/<[^>]*>/g, '').trim() && !confirm('Delete this memo?')) return; S.memos = S.memos.filter(function (x) { return x !== m; }); save('memos'); drawMemos(); };
         box.appendChild(el);
       });
     }
@@ -447,7 +661,7 @@
         b.onclick = function () { selL = l.id; drawTabs(); drawTodos(); };
         t.appendChild(b);
       });
-      var add = h('button', { 'class': 'ttab add', type: 'button', title: '체크리스트 장 추가' }, '+');
+      var add = h('button', { 'class': 'ttab add', type: 'button', title: 'add checklist tab' }, '+');
       add.onclick = function () { var l = { id: uid(), name: 'list ' + (S.lists.length + 1), items: [] }; S.lists.push(l); selL = l.id; save('lists'); drawTabs(); drawTodos(); var n = $('#tname', p); n.focus(); n.select(); };
       t.appendChild(add);
     }
@@ -456,7 +670,7 @@
       var L = curList(), ul = $('#tl', p); ul.innerHTML = '';
       $('#tname', p).value = L.name || '';
       L.items.forEach(function (it) {
-        var li = h('li', { 'class': it.done ? 'done' : '' }, '<button class="ck' + (it.done ? ' on' : '') + '" type="button" aria-label="체크"></button><div class="t" contenteditable="false" data-hl spellcheck="false">' + clean(it.html) + '</div><button class="x" type="button" title="삭제">&times;</button>');
+        var li = h('li', { 'class': it.done ? 'done' : '' }, '<button class="ck' + (it.done ? ' on' : '') + '" type="button" aria-label="check"></button><div class="t" contenteditable="false" data-hl spellcheck="false">' + clean(it.html) + '</div><button class="x" type="button" title="delete">&times;</button>');
         var ck = $('.ck', li), t = $('.t', li), timer;
         function toggle() { it.done = !it.done; li.classList.toggle('done', it.done); ck.classList.toggle('on', it.done); save('lists'); count(); }
         ck.onclick = toggle;
@@ -480,7 +694,7 @@
     $('#tname', p).addEventListener('input', function (e) { var L = curList(); L.name = e.target.value; save('lists'); var on = $('.ttab.on', p); if (on) on.textContent = L.name || 'list'; });
     $('#tdel', p).onclick = function () {
       var L = curList();
-      if (L.items.length && !confirm('이 체크리스트 장을 삭제할까요?')) return;
+      if (L.items.length && !confirm('Delete this checklist tab?')) return;
       if (S.lists.length === 1) { L.items = []; L.name = 'checklist'; } else { S.lists = S.lists.filter(function (x) { return x !== L; }); selL = S.lists[0].id; }
       save('lists'); drawTabs(); drawTodos();
     };
@@ -502,21 +716,21 @@
     if (!selB || !S.backups.some(function (b) { return b.id === selB; })) selB = S.backups.length ? S.backups[0].id : null;
     function list() {
       var ul = $('#bl', p); ul.innerHTML = '';
-      if (!S.backups.length) ul.innerHTML = '<li style="cursor:default"><span style="color:var(--gray)">// 비어 있어요</span></li>';
+      if (!S.backups.length) ul.innerHTML = '<li style="cursor:default"><span style="color:var(--gray)">// empty</span></li>';
       S.backups.forEach(function (b) {
-        var li = h('li', { 'class': b.id === selB ? 'on' : '' }, '<span>' + esc(b.title || '제목 없음') + '</span><small>' + esc((b.created || '').slice(2)) + '</small>');
+        var li = h('li', { 'class': b.id === selB ? 'on' : '' }, '<span>' + esc(b.title || 'Untitled') + '</span><small>' + esc((b.created || '').slice(2)) + '</small>');
         li.onclick = function () { selB = b.id; list(); card(); }; ul.appendChild(li);
       });
       $('#bc', p).textContent = S.backups.length;
     }
     function card() {
       var box = $('#bcard', p); var b = S.backups.filter(function (x) { return x.id === selB; })[0];
-      if (!b) { box.innerHTML = '<div class="card"><h2 class="card-title">library <i>card</i></h2><div style="padding:60px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// + new card 로 첫 카드를 만들어요</div></div>'; return; }
+      if (!b) { box.innerHTML = '<div class="card"><h2 class="card-title">library <i>card</i></h2><div style="padding:60px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// press + new card to begin</div></div>'; return; }
       b.lines = b.lines || [{ d: today(), html: '' }];
       box.innerHTML = '<div class="card"><h2 class="card-title">backup <i>card</i></h2>' +
-        '<div class="crow"><label>title</label><input id="bt" value="' + esc(b.title || '') + '" placeholder="제목"></div>' +
-        '<div class="crow"><label>source</label><input id="bs" value="' + esc(b.source || '') + '" placeholder="출처 / 작성자 / 어디서 가져왔는지"></div>' +
-        '<div class="crow"><label>tags</label><input id="bg" value="' + esc(b.tags || '') + '" placeholder="#세계관 #설정"></div>' +
+        '<div class="crow"><label>title</label><input id="bt" value="' + esc(b.title || '') + '" placeholder="title"></div>' +
+        '<div class="crow"><label>source</label><input id="bs" value="' + esc(b.source || '') + '" placeholder="source / author"></div>' +
+        '<div class="crow"><label>tags</label><input id="bg" value="' + esc(b.tags || '') + '" placeholder="#world #lore"></div>' +
         '<div class="chead"><div>date</div><div>note</div></div><div class="lines" id="bln"></div>' +
         '<div class="card-foot"><span>no.' + pad(S.backups.indexOf(b) + 1, 3) + ' · ' + esc(b.created || '') + '</span><span><button class="btn sm" id="addl" type="button">+ line</button> <button class="btn sm" id="delb" type="button">delete card</button></span></div></div>';
       function lines() {
@@ -530,11 +744,11 @@
         });
       }
       lines();
-      $('#bt', box).addEventListener('input', function (e) { b.title = e.target.value; save('backups'); var li = $('#bl li.on span', p); if (li) li.textContent = b.title || '제목 없음'; });
+      $('#bt', box).addEventListener('input', function (e) { b.title = e.target.value; save('backups'); var li = $('#bl li.on span', p); if (li) li.textContent = b.title || 'Untitled'; });
       $('#bs', box).addEventListener('input', function (e) { b.source = e.target.value; save('backups'); });
       $('#bg', box).addEventListener('input', function (e) { b.tags = e.target.value; save('backups'); });
       $('#addl', box).onclick = function () { b.lines.push({ d: today(), html: '' }); save('backups'); lines(); var all = $$('.lrow .n', box); all[all.length - 1].focus(); };
-      $('#delb', box).onclick = function () { if (!confirm('이 카드를 삭제할까요?')) return; S.backups = S.backups.filter(function (x) { return x !== b; }); selB = S.backups.length ? S.backups[0].id : null; save('backups'); list(); card(); };
+      $('#delb', box).onclick = function () { if (!confirm('Delete this card?')) return; S.backups = S.backups.filter(function (x) { return x !== b; }); selB = S.backups.length ? S.backups[0].id : null; save('backups'); list(); card(); };
     }
     $('#newb', p).onclick = function () { var b = { id: uid(), created: today(), title: '', source: '', tags: '', lines: [{ d: today(), html: '' }] }; S.backups.unshift(b); selB = b.id; save('backups'); list(); card(); var t = $('#bt'); if (t) t.focus(); };
     list(); card();
@@ -543,20 +757,20 @@
   /* ================= LINKS (library card) ================= */
   function viewLinks(main) {
     var p = h('div', { 'class': 'page wide' });
-    p.innerHTML = head('library', 'links', '<span class="mono pos">Ctrl+V &rarr; 링크 붙여넣기 = 바로 기록</span>') + '<div class="card full"><h2 class="card-title">link <i>card</i></h2><div class="chead" style="grid-template-columns:150px 1fr"><div>category</div><div>title / url</div></div><div id="lk"></div><div class="card-foot"><span id="lkc"></span><span>// 이 화면에서 링크를 복사해 붙여넣으면 한 줄씩 쌓여요</span></div></div>';
+    p.innerHTML = head('library', 'links', '<span class="mono pos">Ctrl+V a link = recorded</span>') + '<div class="card full"><h2 class="card-title">link <i>card</i></h2><div class="chead" style="grid-template-columns:150px 1fr"><div>category</div><div>title / url</div></div><div id="lk"></div><div class="card-foot"><span id="lkc"></span><span>// paste links here with Ctrl+V</span></div></div>';
     main.appendChild(p);
     function draw() {
       var box = $('#lk', p); box.innerHTML = '';
-      if (!S.links.length) box.innerHTML = '<div style="padding:70px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// 링크를 복사한 다음, 이 화면에서 Ctrl+V 해보세요</div>';
+      if (!S.links.length) box.innerHTML = '<div style="padding:70px 20px;text-align:center;color:var(--gray);font-family:var(--mono);font-size:13px">// copy a link, then press Ctrl+V here</div>';
       S.links.forEach(function (l) {
-        var r = h('div', { 'class': 'lk-row' }, '<div class="c"><input value="' + esc(l.cat || '') + '" placeholder="category"></div><div class="m"><input class="t" value="' + esc(l.title || '') + '" placeholder="이름"><input class="u" value="' + esc(l.url || '') + '" placeholder="https://..."><input class="o" value="' + esc(l.memo || '') + '" placeholder="메모"></div><div class="side"><button class="go" type="button" title="열기">&#8599;</button><button class="x" type="button" title="삭제">&times;</button></div>');
+        var r = h('div', { 'class': 'lk-row' }, '<div class="c"><input value="' + esc(l.cat || '') + '" placeholder="category"></div><div class="m"><input class="t" value="' + esc(l.title || '') + '" placeholder="name"><input class="u" value="' + esc(l.url || '') + '" placeholder="https://..."><input class="o" value="' + esc(l.memo || '') + '" placeholder="memo"></div><div class="side"><button class="go" type="button" title="open">&#8599;</button><button class="x" type="button" title="delete">&times;</button></div>');
         var ins = $$('input', r);
         ins[0].oninput = function (e) { l.cat = e.target.value; save('links'); };
         ins[1].oninput = function (e) { l.title = e.target.value; save('links'); };
         ins[2].oninput = function (e) { l.url = e.target.value; save('links'); };
         ins[3].oninput = function (e) { l.memo = e.target.value; save('links'); };
         $('.go', r).onclick = function () { var u = (l.url || '').trim(); if (!u) return; if (!/^[a-z]+:\/\//i.test(u)) u = 'https://' + u; window.open(u, '_blank', 'noopener'); };
-        $('.x', r).onclick = function () { if (!confirm('이 링크를 지울까요?')) return; S.links = S.links.filter(function (x) { return x !== l; }); save('links'); draw(); };
+        $('.x', r).onclick = function () { if (!confirm('Delete this link?')) return; S.links = S.links.filter(function (x) { return x !== l; }); save('links'); draw(); };
         box.appendChild(r);
       });
       $('#lkc', p).textContent = S.links.length + ' links';
@@ -574,9 +788,9 @@
         var host = u; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch (x) {}
         fresh.push({ id: uid(), cat: '', title: host, url: u, memo: '' });
       });
-      if (!found.length) { toast('링크가 아닌 것 같아요 (http:// 또는 https:// 로 시작해야 해요)'); return; }
-      if (!fresh.length) { toast('이미 기록된 링크예요'); return; }
-      S.links = fresh.concat(S.links); save('links'); draw(); toast('링크 ' + fresh.length + '개를 기록했어요');
+      if (!found.length) { toast('Not a link (must start with http:// or https://)'); return; }
+      if (!fresh.length) { toast('Already recorded'); return; }
+      S.links = fresh.concat(S.links); save('links'); draw(); toast(fresh.length + ' link(s) recorded');
     });
     draw();
   }
@@ -589,30 +803,46 @@
     var blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = 'archive-backup-' + today().replace(/\./g, '') + '.json'; document.body.appendChild(a); a.click(); a.remove();
-    toast('백업 파일을 저장했어요 (다운로드 폴더 확인)'); lastLine();
+    toast('Backup saved (check Downloads)'); lastLine();
   }
   function importAll(file) {
     var r = new FileReader();
     r.onload = function () {
       try {
         var d = JSON.parse(r.result); if (d.app !== 'archive') throw 0;
-        if (!confirm('현재 내용을 이 백업 파일의 내용으로 바꿀까요?\n(지금 있는 내용은 사라져요)')) return;
+        if (!confirm('Replace current data with this backup?\n(Current data will be lost)')) return;
         if (!d.lists) S.lists = [];
         KEYS.forEach(function (k) { if (k !== 'meta' && d[k]) S[k] = d[k]; save(k); });
         migrate(); save('lists');
-        toast('불러왔어요'); go(cur.name === 'edit' || cur.name === 'view' ? 'chars' : cur.name, null);
-      } catch (e) { toast('백업 파일이 아니에요'); }
+        toast('Loaded'); go(cur.name === 'edit' || cur.name === 'view' ? 'chars' : cur.name, null);
+      } catch (e) { toast('Not a backup file'); }
     };
     r.readAsText(file);
   }
   function lastLine() {
-    var t = S.meta.lastExport; $('#d-last').textContent = t ? '마지막 백업: ' + new Date(t).toLocaleDateString('ko-KR') : '아직 백업한 적이 없어요';
+    var t = S.meta.lastExport; $('#d-last').textContent = t ? 'last backup: ' + new Date(t).toLocaleDateString('ko-KR') : 'no backup yet';
   }
   $('#dbtn').onclick = function (e) { e.stopPropagation(); var p = $('#dpop'); p.hidden = !p.hidden; lastLine(); };
   document.addEventListener('click', function (e) { if (!e.target.closest('.dmenu')) $('#dpop').hidden = true; });
   $('#d-exp').onclick = function () { exportAll(); $('#dpop').hidden = true; };
   $('#d-imp').onclick = function () { $('#d-file').click(); $('#dpop').hidden = true; };
   $('#d-file').onchange = function (e) { var f = e.target.files[0]; if (f) importAll(f); e.target.value = ''; };
+
+  /* ================= theme ================= */
+  function applyTheme() { document.body.setAttribute('data-theme', S.meta.theme === 'vintage' ? 'vintage' : 'mono'); var b = $('#themebtn'); if (b) b.textContent = 'theme: ' + (S.meta.theme === 'vintage' ? 'vintage' : 'mono'); }
+  function toggleTheme() { S.meta.theme = S.meta.theme === 'vintage' ? 'mono' : 'vintage'; save('meta'); applyTheme(); }
+  document.addEventListener('click', function (e) { if (e.target.closest('[data-theme-toggle]')) toggleTheme(); });
+
+  /* ================= shared api for feature modules ================= */
+  window.AR = {
+    S: S, save: save, go: go, h: h, $: $, $$: $$, esc: esc, nl: nl, uid: uid, pad: pad, today: today, clean: clean, toast: toast, head: head,
+    hexOf: hexOf, debounce: debounce, hash: hash, pickImage: pickImage, fileToData: fileToData, setPaste: setPaste,
+    findChar: function (id) { return findChar(id); }, cur: function () { return cur; },
+    register: function (name, fn) { VIEWS[name] = fn; },
+    download: function (blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); },
+    shot: function (node, scale) { return window.html2canvas(node, { scale: scale || 2, backgroundColor: null, useCORS: true, logging: false }); }
+  };
+  VIEWS = { home: viewHome, chars: viewChars, view: viewChar, edit: viewEdit, ideas: viewIdeas, backup: viewBackup, links: viewLinks };
 
   /* ================= boot ================= */
   function boot() {
@@ -621,9 +851,10 @@
       KEYS.forEach(function (k, i) { if (vals[i] != null) S[k] = vals[i]; });
       migrate();
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+      applyTheme();
       go('home');
       var hasData = S.chars.length || S.memos.length || S.backups.length || S.links.length;
-      if (hasData && (!S.meta.lastExport || Date.now() - S.meta.lastExport > 7 * 864e5)) setTimeout(function () { toast('data > 백업 파일로 저장 — 잊지 말고 가끔 백업해요'); }, 3200);
+      if (hasData && (!S.meta.lastExport || Date.now() - S.meta.lastExport > 7 * 864e5)) setTimeout(function () { toast('Remember to save a backup now and then (data menu)'); }, 3200);
     });
   }
   boot();
