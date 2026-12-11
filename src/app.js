@@ -353,7 +353,7 @@
     });
   }
   function caseHTML(c, editing, sp) {
-    return '<div class="cf"><div class="spread" id="spread"></div><div class="piles">' + (c.piles || []).filter(function (p) { return (p.sp || 0) === sp; }).map(function (p) { return pileHTML(p, editing); }).join('') + '</div></div>';
+    return '<div class="cf"><div class="spwrap"><div class="spread" id="spread"></div><div class="piles">' + (c.piles || []).filter(function (p) { return (p.sp || 0) === sp; }).map(function (p) { return pileHTML(p, editing); }).join('') + '</div></div></div>';
   }
   function viewChar(main) {
     var c = findChar(cur.id); if (!c) return go('chars');
@@ -368,8 +368,9 @@
     var stage = $('#stage', p), bar = $('#pbar', p);
     function find(id) { return (c.piles || []).filter(function (x) { return x.id === id; })[0]; }
     function calc() {
-      var top = stage.getBoundingClientRect().top + window.scrollY, avW = stage.clientWidth - 28, avH = window.innerHeight - 20 - (stage.getBoundingClientRect().top) - 28;
-      return { W: Math.floor(avW / 2), H: Math.max(420, Math.floor(avH)) };
+      var r = stage.getBoundingClientRect(), avW = stage.clientWidth - 28, avH = window.innerHeight - 16 - r.top - 28;
+      var W = Math.max(300, Math.min(Math.floor(avH / 1.4142), Math.floor(avW / 2)));
+      return { W: W, H: Math.round(W * 1.4142) };
     }
     function paginateAll() { var g = calc(); return paginate(c, g.W, g.H).then(function (pp) { if (!document.body.contains(stage)) return; pages = pp; if (sp > Math.ceil(pages.length / 2) - 1) sp = Math.max(0, Math.ceil(pages.length / 2) - 1); }); }
     function draw() {
@@ -422,6 +423,13 @@
     });
     window.addEventListener('pointerup', function () { if (drag && drag.mv) save('chars'); drag = null; });
     stage.addEventListener('click', function (e) {
+      if (!editing && !e.target.closest('.pile') && e.target.closest('.pg:not(.blank)')) {
+        var m = h('div', { 'class': 'modal rdm' }, '<div class="rd"><button class="x" aria-label="close">&times;</button>' + sheet(c) + '</div>');
+        document.body.appendChild(m);
+        var cl = function () { m.remove(); document.removeEventListener('keydown', kk); }, kk = function (ev) { if (ev.key === 'Escape') cl(); };
+        document.addEventListener('keydown', kk); m.addEventListener('click', function (ev) { if (ev.target === m || ev.target.classList.contains('x')) cl(); });
+        return;
+      }
       var el = e.target.closest('.pile'); if (!el || editing) return;
       var q = find(el.dataset.pid); if (!q || (q.imgs || []).length < 2) return;
       el.classList.add('flip');

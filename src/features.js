@@ -24,22 +24,41 @@
       '<table class="idc-t">' + r('CODENAME', c.code) + r('BIRTH', dob) + r('SEX', c.gender) + r('SPECIES', c.race) + r('AFFIL.', c.affil) +
       r('COLOR', '', hx ? '<i class="sw" style="background:' + hx + '"></i>' + hx.toUpperCase() : '&nbsp;') + r('QUOTE', '', c.quote ? '&ldquo;' + esc(c.quote) + '&rdquo;' : '') + '</table></div>';
   }
+  function indexHTML(c) {
+    var dob = (c.dd || c.mm || c.yy) ? [c.dd ? pad(c.dd, 2) : '', c.mm ? (MON[(+c.mm - 1) % 12] || c.mm) : '', c.yy || ''].filter(Boolean).join(' ') : '';
+    var hx = A.hexOf(c.color || '') || '', fg = '';
+    if (hx) { var n = parseInt(hx.slice(1), 16), L = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000; fg = L < 140 ? 'color:#fff;' : ''; }
+    var cell = function (cls, l, v, st) { return '<div class="ix-c ' + cls + '" style="' + (st || '') + '"><i>' + l + '</i><b>' + (esc(v) || '&nbsp;') + '</b></div>'; };
+    var strip = ''; for (var i = 1; i <= 10; i++) strip += '<span>' + pad(i) + '</span>';
+    return '<div class="ixc"><div class="ix-t">' + esc(c.title || 'CHARACTER FILE') + '</div><div class="ix-no">no. ' + esc(c.no || '') + '</div>' +
+      '<div class="ix-g">' + cell('w6', 'name', c.name) + cell('w6', 'name (english)', c.en) +
+      cell('w6', 'species', c.race) + cell('w6', 'date of birth', dob) +
+      cell('w6', 'age', c.age) + cell('w6', 'affiliation', c.affil) +
+      cell('w6', 'symbol color', hx ? hx.toUpperCase() : '', hx ? 'background:' + hx + ';' + fg : '') + cell('w6', 'symbol', c.symbol) +
+      cell('w6', 'arcanum', c.arcana) + cell('w6', 'nationality', c.nation) +
+      cell('w12 tall', 'theme song', c.song) + '</div><div class="ix-s">' + strip + '</div></div>';
+  }
   function viewId(main) {
     var cur = null;
     var p = h('div', { 'class': 'page wide' });
-    p.innerHTML = head('02 / id card', 'ID Card', '<button class="btn" id="i-new">+ new card</button>') +
+    p.innerHTML = head('02 / id card', 'ID Card', '<button class="btn" id="i-new">+ new id card</button><button class="btn" id="i-newx">+ new index card</button>') +
       '<div class="idw"><div class="idform" id="i-form"></div><div class="idprev"><div id="i-card"></div><div class="idact"><button class="btn pri" id="i-issue">issue</button><button class="btn" id="i-png">PNG</button><button class="btn" id="i-del">delete</button></div></div></div>' +
       '<h3 class="sub-h">issued <i id="i-n"></i></h3><div class="idlist" id="i-list"></div>';
     main.appendChild(p);
     var F = [['name', 'name'], ['en', 'name (english)'], ['no', 'number'], ['gender', 'sex'], ['race', 'species'], ['affil', 'affiliation'], ['code', 'codename'], ['color', 'symbol color (hex)'], ['quote', 'quote']];
+    var FX = [['title', 'title'], ['no', 'number'], ['name', 'name'], ['en', 'name (english)'], ['race', 'species'], ['age', 'age'], ['affil', 'affiliation'], ['color', 'symbol color (hex)'], ['symbol', 'symbol'], ['arcana', 'arcanum type'], ['nation', 'nationality'], ['song', 'theme song']];
+    function blankX() { return { id: uid(), kind: 'index', title: 'CHARACTER FILE', no: pad(S.ids.length + 1, 4), name: '', en: '', race: '', age: '', affil: '', color: '', symbol: '', arcana: '', nation: '', song: '', dd: '', mm: '', yy: '' }; }
+    function dobHTML() { return '<label class="f"><span>date of birth · day / month / year</span><div class="dob"><input data-k="dd" placeholder="DD" maxlength="2" value="' + esc(cur.dd) + '"><input data-k="mm" placeholder="MM" maxlength="2" value="' + esc(cur.mm) + '"><input data-k="yy" placeholder="YYYY" maxlength="6" value="' + esc(cur.yy) + '"></div></label>'; }
+    function formX() { $('#i-form').innerHTML = '<div class="fgrid">' + FX.map(function (f) { return '<label class="f"><span>' + f[1] + '</span><input data-k="' + f[0] + '" value="' + esc(cur[f[0]]) + '"></label>'; }).join('') + dobHTML() + '</div>'; }
     function blank() { return { id: uid(), name: '', en: '', no: pad(S.ids.length + 1, 4), bg: 'light', code: '', color: '', gender: '', race: '', affil: '', quote: '', dd: '', mm: '', yy: '', photo: '' }; }
     function form() {
+      if (cur.kind === 'index') return formX();
       $('#i-form').innerHTML =
         '<div class="imgf"><div class="th" style="' + (cur.photo ? "background-image:url('" + cur.photo.replace(/'/g, '%27') + "')" : '') + '"></div><div class="nm">id photo<small>portrait works best</small></div><button class="btn sm" id="i-ph">' + (cur.photo ? 'change' : 'choose photo') + '</button></div>' +
         '<div class="bgsel"><span>card color</span><button class="btn sm' + (cur.bg !== 'dark' ? ' on' : '') + '" data-bg="light">white #F2F3F4</button><button class="btn sm' + (cur.bg === 'dark' ? ' on' : '') + '" data-bg="dark">black #2C2B2C</button></div><div class="fgrid">' + F.map(function (f) { return '<label class="f' + (f.length > 2 ? '' : '') + '"><span>' + f[1] + '</span><input data-k="' + f[0] + '" value="' + esc(cur[f[0]]) + '"></label>'; }).join('') +
         '<label class="f"><span>date of birth · day / month / year</span><div class="dob"><input data-k="dd" placeholder="DD" maxlength="2" value="' + esc(cur.dd) + '"><input data-k="mm" placeholder="MM" maxlength="2" value="' + esc(cur.mm) + '"><input data-k="yy" placeholder="YYYY" maxlength="6" value="' + esc(cur.yy) + '"></div></label></div>';
     }
-    function prev() { $('#i-card').innerHTML = cardHTML(cur); }
+    function prev() { $('#i-card').innerHTML = cur.kind === 'index' ? indexHTML(cur) : cardHTML(cur); }
     function list() {
       $('#i-n').textContent = S.ids.length;
       $('#i-list').innerHTML = S.ids.length ? S.ids.map(function (c) { return '<button class="idmini' + (c.id === cur.id ? ' on' : '') + '" data-id="' + c.id + '"><b>' + esc(c.name || '(Untitled)') + '</b><small>' + esc(c.en || '') + ' · No.' + esc(c.no) + '</small></button>'; }).join('') : '<p class="empty">no cards issued yet</p>';
@@ -47,11 +66,12 @@
     function load(c) { cur = c; form(); prev(); list(); }
     load(S.ids[0] || blank());
     $('#i-new', p).onclick = function () { load(blank()); };
+    $('#i-newx', p).onclick = function () { load(blankX()); };
     $('#i-form', p).addEventListener('input', function (e) { var k = e.target.dataset.k; if (!k) return; cur[k] = e.target.value; prev(); });
     $('#i-form', p).addEventListener('click', function (e) { var bgb = e.target.closest('[data-bg]'); if (bgb) { cur.bg = bgb.dataset.bg; form(); prev(); return; } if (e.target.id === 'i-ph') A.pickImage(700, 900).then(function (u) { if (u) { cur.photo = u; form(); prev(); } }); });
     $('#i-issue', p).onclick = function () { if (S.ids.indexOf(cur) < 0) S.ids.unshift(cur); save('ids'); list(); toast('issued ✓'); };
     $('#i-del', p).onclick = function () { if (S.ids.indexOf(cur) < 0) return load(blank()); if (confirm('Delete this card?')) { S.ids.splice(S.ids.indexOf(cur), 1); save('ids'); load(S.ids[0] || blank()); } };
-    $('#i-png', p).onclick = function () { shotPng($('.idc', p), 'ID_' + fname(cur.en || cur.name), 4); };
+    $('#i-png', p).onclick = function () { shotPng($('.idc, .ixc', p), (cur.kind === 'index' ? 'Index_' : 'ID_') + fname(cur.en || cur.name), 4); };
     $('#i-list', p).onclick = function (e) { var b = e.target.closest('.idmini'); if (b) load(S.ids.filter(function (x) { return x.id === b.dataset.id; })[0]); };
     A.setPaste(function (e) { var f = imgFromClip(e); if (f && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); A.fileToData(f, 700, 900).then(function (u) { cur.photo = u; form(); prev(); }); } });
   }
