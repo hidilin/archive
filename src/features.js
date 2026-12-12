@@ -202,6 +202,11 @@
     });
     p.addEventListener('dblclick', function (e) { var mt = e.target.closest('.mt'); if (mt) { var m = S.maps.filter(function (x) { return x.id === mt.dataset.id; })[0], n = prompt('map name', m.name); if (n) { m.name = n; save('maps'); tabs(); } } });
     p.addEventListener('input', function (e) { if (e.target.id === 's-lab') { var ed = cur.edges.filter(function (x) { return x.id === sel; })[0]; if (ed) { ed.label = e.target.value; save('maps'); draw(); } } });
+    document.addEventListener('keydown', function dk(e) {
+      if (!document.body.contains(svg)) return document.removeEventListener('keydown', dk);
+      if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { var b = $('#s-del', p); if (b) { e.preventDefault(); b.click(); } }
+    });
     var drag = null;
     function pt(e) { var r = svg.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 1100, y: (e.clientY - r.top) / r.height * 620 }; }
     svg.addEventListener('pointerdown', function (e) {

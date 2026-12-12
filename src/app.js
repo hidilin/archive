@@ -352,57 +352,105 @@
       return pages;
     });
   }
-  function caseHTML(c, editing, sp) {
-    return '<div class="cf"><div class="spwrap"><div class="spread" id="spread"></div><div class="piles">' + (c.piles || []).filter(function (p) { return (p.sp || 0) === sp; }).map(function (p) { return pileHTML(p, editing); }).join('') + '</div></div></div>';
+  /* ----- extra notes inside a character folder ----- */
+  var NF = [['name', 'name'], ['en', 'name (english)'], ['nation', 'nationality'], ['age', 'age'], ['race', 'species'], ['era', 'era'], ['gender', 'sex'], ['job', 'occupation']];
+  var NT = { sheet: 'CHARACTER NOTE', lines: 'LINE NOTE', interview: 'INTERVIEW RECORD' };
+  function notePage(n, ed, num) {
+    var f = n.f || {}, F = function (k, cls) { return ed ? '<input data-nf="' + k + '" value="' + esc(f[k] || '') + '">' : '<b>' + (esc(f[k] || '') || '&nbsp;') + '</b>'; };
+    var body = function (cls) { return '<div class="' + cls + '"' + (ed ? ' contenteditable="true" data-nb data-hl spellcheck="false"' : '') + '>' + clean(n.body || '') + '</div>'; };
+    var o = '<div class="nt-h"><span>' + NT[n.type] + '</span><span>' + (n.type === 'sheet' ? '' : 'DATE ' + F('date')) + '</span></div>';
+    if (n.type === 'sheet') {
+      o += '<div class="nt-g">' + NF.map(function (x) { return '<div class="nt-c"><i>' + x[1] + '</i>' + F(x[0]) + '</div>'; }).join('') + '</div>' +
+        '<div class="nt-tr"><i>traits</i>' + body('nt-b') + '</div>';
+    } else if (n.type === 'lines') {
+      o += '<div class="nt-title">' + (ed ? '<input data-nf="title" placeholder="title" value="' + esc(f.title || '') + '">' : '<b>' + esc(f.title || '') + '</b>') + '</div>' + body('nt-ln');
+    } else {
+      o += '<div class="nt-g">' + [['subject', 'subject'], ['officer', 'officer'], ['place', 'place'], ['case', 'file no.']].map(function (x) { return '<div class="nt-c"><i>' + x[1] + '</i>' + F(x[0]) + '</div>'; }).join('') + '</div><div class="iv">' +
+        (n.lines || []).map(function (l, i) {
+          return '<div class="iv-r" data-i="' + i + '"><span class="tn">' + pad(i + 1) + '</span>' + (ed ? '<input data-iw value="' + esc(l.who) + '" placeholder="speaker">' : '<b>' + esc(l.who) + '</b>') +
+            '<div class="iv-t"' + (ed ? ' contenteditable="true" data-it data-hl' : '') + '>' + clean(l.text || '') + '</div>' + (ed ? '<button class="x" data-dl="' + i + '">&times;</button>' : '') + '</div>';
+        }).join('') + (ed ? '<button class="btn sm" data-addl>+ line</button>' : '') + '</div>';
+    }
+    var pg = h('div', { 'class': 'pg cs np np-' + n.type }); pg.dataset.nid = n.id; pg.style.width = '794px'; pg.style.height = '1122px';
+    pg.innerHTML = '<div class="pgb">' + o + '</div><div class="pgn">' + pad(num) + '</div>' + (ed ? '<button class="nd" data-nd title="delete note">&times;</button>' : '');
+    return pg;
+  }
+  function caseHTML(c, editing, sp, w, hh) {
+    return '<div class="cf open"><div class="spwrap" style="width:' + w + 'px;height:' + hh + 'px"><div class="spread" id="spread"></div><div class="piles">' + (c.piles || []).filter(function (p) { return (p.sp || 0) === sp; }).map(function (p) { return pileHTML(p, editing); }).join('') + '</div></div></div>';
+  }
+  function foldHTML(c) {
+    return '<div class="fold-stage"><button class="fold" id="fold" type="button"><span class="fd-back"></span><span class="fd-tab">CASE No.' + esc(c.no || pad(S.chars.indexOf(c) + 1)) + '</span>' +
+      '<span class="fd-front"><span class="fd-label"><i>CASE FILE</i><b>' + esc(c.ko || c.en || 'Untitled') + '</b><em>' + esc(c.en || '') + '</em><small>' + esc(c.sub || '') + '</small></span><span class="fd-band"></span></span></button><p class="fd-hint">click the folder to open</p></div>';
   }
   function viewChar(main) {
     var c = findChar(cur.id); if (!c) return go('chars');
-    if (!c.piles) c.piles = [];
-    var p = h('div', { 'class': 'page wide cfpage' }), editing = false, sel = null, sp = 0, pages = [];
-    p.innerHTML = '<div class="view-bar"><button class="btn" data-go="chars">&lt;- characters</button><span class="grow"></span>' +
-      '<button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button><span class="grow"></span>' +
-      '<button class="btn" id="addph">+ photo</button><button class="btn" id="lay">layout</button><button class="btn" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
+    if (!c.piles) c.piles = []; if (!c.notes) c.notes = [];
+    var p = h('div', { 'class': 'page wide cfpage' }), open = false, reading = false, editing = false, sel = null, sp = 0, sheetPages = [], pages = [];
+    p.innerHTML = '<div class="view-bar closed" id="vbar"><button class="btn" data-go="chars">&lt;- characters</button><button class="btn ob" id="close">close folder</button><span class="grow"></span>' +
+      '<span class="ob nav"><button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button></span><span class="grow"></span>' +
+      '<button class="btn ob" id="read">read</button><button class="btn ob" id="addph">+ photo</button><button class="btn ob" id="addnote">+ note</button><button class="btn ob" id="lay">layout</button><button class="btn ob" id="cover">cover</button><button class="btn ob" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
       '<div class="pbar" id="pbar" hidden><span>drag to move</span><label>size <input type="range" id="p-w" min="8" max="45"></label><button class="btn sm" id="p-st">style</button><button class="btn sm" id="p-add">+ add photo to stack</button><button class="btn sm" id="p-del">delete</button></div>' +
       '<div id="stage"></div>';
     main.appendChild(p);
-    var stage = $('#stage', p), bar = $('#pbar', p);
+    var stage = $('#stage', p), bar = $('#pbar', p), vbar = $('#vbar', p);
+    function cv() { var hx = hexOf(c.cover || ''); return hx ? '--cv:' + hx : ''; }
     function find(id) { return (c.piles || []).filter(function (x) { return x.id === id; })[0]; }
-    function calc() {
-      var r = stage.getBoundingClientRect(), avW = stage.clientWidth - 28, avH = window.innerHeight - 16 - r.top - 28;
-      var W = Math.max(300, Math.min(Math.floor(avH / 1.4142), Math.floor(avW / 2)));
-      return { W: W, H: Math.round(W * 1.4142) };
-    }
-    function paginateAll() { var g = calc(); return paginate(c, g.W, g.H).then(function (pp) { if (!document.body.contains(stage)) return; pages = pp; if (sp > Math.ceil(pages.length / 2) - 1) sp = Math.max(0, Math.ceil(pages.length / 2) - 1); }); }
+    function noteById(id) { return c.notes.filter(function (x) { return x.id === id; })[0]; }
+    function rebuild() { pages = sheetPages.concat(c.notes.map(function (n, i) { return notePage(n, true, sheetPages.length + i + 1); })); if (sp > Math.ceil(pages.length / 2) - 1) sp = Math.max(0, Math.ceil(pages.length / 2) - 1); }
+    function scale() { var r = stage.getBoundingClientRect(), avW = stage.clientWidth - 40, avH = window.innerHeight - 16 - r.top - 56; return Math.max(.25, Math.min(avH / 1122, avW / 2 / 794)); }
     function draw() {
-      stage.innerHTML = caseHTML(c, editing, sp);
+      vbar.classList.toggle('closed', !open); bar.hidden = true; stage.style.cssText = cv();
+      if (!open) { stage.innerHTML = foldHTML(c); return; }
+      if (reading) { stage.innerHTML = '<div class="rdv">' + sheet(c) + '</div>'; $('#read', p).textContent = 'folder'; return; }
+      $('#read', p).textContent = 'read';
+      var s = scale(), w = Math.round(794 * 2 * s), hh = Math.round(1122 * s);
+      stage.innerHTML = caseHTML(c, editing, sp, w, hh);
       var spr = $('#spread', stage), a = pages[sp * 2], b = pages[sp * 2 + 1];
-      spr.appendChild(a); if (b) spr.appendChild(b); else { var bl = h('div', { 'class': 'pg cs blank' }); bl.style.width = a.style.width; bl.style.height = a.style.height; spr.appendChild(bl); }
+      spr.style.cssText = 'width:' + (794 * 2) + 'px;height:1122px;transform:scale(' + s + ');transform-origin:0 0';
+      spr.appendChild(a); if (b) spr.appendChild(b); else { var bl = h('div', { 'class': 'pg cs blank' }); bl.style.width = '794px'; bl.style.height = '1122px'; spr.appendChild(bl); }
       var n = Math.ceil(pages.length / 2); $('#pn', p).textContent = (sp * 2 + 1) + (b ? '-' + (sp * 2 + 2) : '') + ' / ' + pages.length;
       $('#pv', p).disabled = sp <= 0; $('#nx', p).disabled = sp >= n - 1; upBar();
     }
     function upBar() {
-      bar.hidden = !editing; var q = sel && find(sel);
+      bar.hidden = !editing || reading || !open; var q = sel && find(sel);
       $$('input,button', bar).forEach(function (x) { x.disabled = !q; });
       if (q) { $('#p-w', bar).value = q.w; var el = $('[data-pid="' + sel + '"]', stage); if (el) el.classList.add('sel'); }
     }
-    function full() { if (document.body.contains(stage)) paginateAll().then(function () { if (pages.length && document.body.contains(stage)) draw(); }); }
+    function full() { paginate(c, 794, 1122).then(function (pp) { if (!document.body.contains(stage)) return; sheetPages = pp; rebuild(); if (open && !reading) draw(); }); }
     function flip(d) { var n = Math.ceil(pages.length / 2); if (sp + d >= 0 && sp + d < n) { sp += d; sel = null; draw(); } }
-    full();
-    var rz = debounce(full, 250); window.addEventListener('resize', function r() { if (!document.body.contains(stage)) return window.removeEventListener('resize', r); rz(); });
-    document.addEventListener('keydown', function k(e) { if (!document.body.contains(stage)) return document.removeEventListener('keydown', k); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); });
+    draw(); full();
+    var rz = debounce(function () { if (document.body.contains(stage) && open && !reading && pages.length) draw(); }, 200);
+    window.addEventListener('resize', function r() { if (!document.body.contains(stage)) return window.removeEventListener('resize', r); rz(); });
+    document.addEventListener('keydown', function k(e) { if (!document.body.contains(stage)) return document.removeEventListener('keydown', k); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return; if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); });
     $('#pv', p).onclick = function () { flip(-1); }; $('#nx', p).onclick = function () { flip(1); };
+    $('#close', p).onclick = function () { open = reading = editing = false; sel = null; $('#lay', p).textContent = 'layout'; draw(); };
+    $('#read', p).onclick = function () { reading = !reading; draw(); };
+    $('#cover', p).onclick = function () {
+      var v = prompt('Cover color (hex, e.g. #C9A66F). Empty = default', c.cover || ''); if (v === null) return;
+      v = v.trim(); if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !hexOf(v)) return toast('Not a valid hex code'); c.cover = v ? hexOf(v) : ''; save('chars'); draw();
+    };
     $('#delchar', p).onclick = function () {
       if (!confirm('Delete this character?\n(Cannot be undone. Save a backup from the data menu first.)')) return;
       S.chars = S.chars.filter(function (x) { return x.id !== c.id; }); save('chars'); go('chars');
     };
     $('#addph', p).onclick = function () {
+      reading = false;
       pickImage(1200, 1200).then(function (u) {
         if (!u) return; var n = c.piles.length;
         var q = { id: uid(), sp: sp, x: 62 + (n % 3) * 4, y: 6 + (n % 4) * 9, w: 18, st: PSTYLE[n % 4], imgs: [u], i: 0 };
         c.piles.push(q); save('chars'); sel = q.id; editing = true; $('#lay', p).textContent = 'layout done'; draw(); toast('Photo added - drag to place it');
       });
     };
-    $('#lay', p).onclick = function () { editing = !editing; this.textContent = editing ? 'layout done' : 'layout'; if (!editing) sel = null; draw(); };
+    $('#addnote', p).onclick = function () {
+      var m = h('div', { 'class': 'modal' }, '<div class="mbox"><h3>add a note to this folder</h3><div class="mopts"><button class="btn" data-t="sheet">character note</button><button class="btn" data-t="lines">line note</button><button class="btn" data-t="interview">interview record</button><button class="btn" data-t="">cancel</button></div></div>');
+      document.body.appendChild(m);
+      m.addEventListener('click', function (e) {
+        var t = e.target.dataset && e.target.dataset.t; if (t === undefined && e.target !== m) return; m.remove(); if (!t) return;
+        var n = { id: uid(), type: t, f: { date: today() }, body: '', lines: t === 'interview' ? [{ who: '', text: '' }] : [] };
+        c.notes.push(n); save('chars'); reading = false; rebuild(); sp = Math.ceil(pages.length / 2) - 1; draw(); toast('Note added');
+      });
+    };
+    $('#lay', p).onclick = function () { reading = false; editing = !editing; this.textContent = editing ? 'layout done' : 'layout'; if (!editing) sel = null; draw(); };
     $('#p-w', bar).oninput = function () { var q = find(sel); if (q) { q.w = +this.value; save('chars'); $('[data-pid="' + sel + '"]', stage).style.width = q.w + '%'; } };
     $('#p-st', bar).onclick = function () { var q = find(sel); if (q) { q.st = PSTYLE[(PSTYLE.indexOf(q.st) + 1) % 4]; save('chars'); draw(); } };
     $('#p-add', bar).onclick = function () { var q = find(sel); if (q) pickImage(1200, 1200).then(function (u) { if (u) { q.imgs.push(u); save('chars'); draw(); } }); };
@@ -422,15 +470,22 @@
       drag.el.style.left = drag.q.x + '%'; drag.el.style.top = drag.q.y + '%';
     });
     window.addEventListener('pointerup', function () { if (drag && drag.mv) save('chars'); drag = null; });
+    stage.addEventListener('input', function (e) {
+      var t = e.target, pg = t.closest && t.closest('.np'); if (!pg) return; var n = noteById(pg.dataset.nid); if (!n) return;
+      if (t.dataset.nf) { n.f = n.f || {}; n.f[t.dataset.nf] = t.value; }
+      else if (t.dataset.nb !== undefined) n.body = clean(t.innerHTML);
+      else if (t.dataset.iw !== undefined) n.lines[+t.closest('.iv-r').dataset.i].who = t.value;
+      else if (t.dataset.it !== undefined) n.lines[+t.closest('.iv-r').dataset.i].text = clean(t.innerHTML);
+      save('chars');
+    });
     stage.addEventListener('click', function (e) {
-      if (!editing && !e.target.closest('.pile') && e.target.closest('.pg:not(.blank)')) {
-        var m = h('div', { 'class': 'modal rdm' }, '<div class="rd"><button class="x" aria-label="close">&times;</button>' + sheet(c) + '</div>');
-        document.body.appendChild(m);
-        var cl = function () { m.remove(); document.removeEventListener('keydown', kk); }, kk = function (ev) { if (ev.key === 'Escape') cl(); };
-        document.addEventListener('keydown', kk); m.addEventListener('click', function (ev) { if (ev.target === m || ev.target.classList.contains('x')) cl(); });
-        return;
-      }
-      var el = e.target.closest('.pile'); if (!el || editing) return;
+      var t = e.target;
+      if (t.closest('#fold')) { open = true; if (!pages.length) rebuild(); draw(); return; }
+      var pg = t.closest('.np');
+      if (pg && t.dataset.nd !== undefined) { if (confirm('Delete this note?')) { c.notes = c.notes.filter(function (x) { return x.id !== pg.dataset.nid; }); save('chars'); rebuild(); draw(); } return; }
+      if (pg && t.dataset.addl !== undefined) { noteById(pg.dataset.nid).lines.push({ who: '', text: '' }); save('chars'); rebuild(); draw(); return; }
+      if (pg && t.dataset.dl !== undefined) { var nn = noteById(pg.dataset.nid); nn.lines.splice(+t.dataset.dl, 1); if (!nn.lines.length) nn.lines.push({ who: '', text: '' }); save('chars'); rebuild(); draw(); return; }
+      var el = t.closest('.pile'); if (!el || editing) return;
       var q = find(el.dataset.pid); if (!q || (q.imgs || []).length < 2) return;
       el.classList.add('flip');
       setTimeout(function () { q.i = ((q.i || 0) + 1) % q.imgs.length; save('chars'); var n = h('div', null, pileHTML(q, false)).firstChild; n.classList.add('flipin'); el.replaceWith(n); }, 170);
@@ -440,6 +495,7 @@
   function exportPages(c) {
     var W = 794, H = 1122, sc = 2, wait = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
     return paginate(c, W, H, false).then(function (pg) {
+    (c.notes || []).forEach(function (n, i) { pg.push(notePage(n, false, pg.length + 1)); });
     var host = h('div'); host.style.cssText = 'position:fixed;left:-99999px;top:0';
     pg.forEach(function (el, i) {
       var spn = i >> 1, side = i & 1, ov = h('div', { 'class': 'piles' });
@@ -658,6 +714,15 @@
         el.style.setProperty('--r', ((hash(m.id) % 11) - 5) / 10 + 'deg');
         el.innerHTML = '<div class="memo-h"><span>No.' + pad(S.memos.length - i, 3) + ' · ' + esc(m.date || '') + '</span><button class="x" type="button" title="delete">&times;</button></div><div class="memo-b" contenteditable="true" data-hl spellcheck="false">' + clean(m.html) + '</div>';
         $('.memo-b', el).addEventListener('input', debounce(function (e) { m.html = clean(e.target.innerHTML); save('memos'); }, 250));
+        el.addEventListener('click', function (e) {
+          if (e.target.closest('.x') || String(window.getSelection())) return;
+          var ov = h('div', { 'class': 'memo-full' }, '<div class="mf-h"><button class="btn sm" type="button">&lt;- back</button><span class="mono">No.' + pad(S.memos.length - S.memos.indexOf(m), 3) + ' &middot; ' + esc(m.date || '') + '</span></div><div class="mf-b" contenteditable="true" data-hl spellcheck="false">' + clean(m.html) + '</div>');
+          document.body.appendChild(ov); var fb = $('.mf-b', ov); fb.focus();
+          var rg = document.createRange(); rg.selectNodeContents(fb); rg.collapse(false); var sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(rg);
+          fb.addEventListener('input', debounce(function () { m.html = clean(fb.innerHTML); save('memos'); }, 200));
+          var cl = function () { m.html = clean(fb.innerHTML); save('memos'); ov.remove(); document.removeEventListener('keydown', kk); drawMemos(); }, kk = function (ev) { if (ev.key === 'Escape') cl(); };
+          document.addEventListener('keydown', kk); $('.btn', ov).onclick = cl;
+        });
         $('.x', el).onclick = function () { if (m.html && m.html.replace(/<[^>]*>/g, '').trim() && !confirm('Delete this memo?')) return; S.memos = S.memos.filter(function (x) { return x !== m; }); save('memos'); drawMemos(); };
         box.appendChild(el);
       });
