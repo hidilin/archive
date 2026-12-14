@@ -1,6 +1,16 @@
 (function () {
   'use strict';
   var A = window.AR, S = A.S, $ = A.$, $$ = A.$$, esc = A.esc, h = A.h, uid = A.uid, pad = A.pad, save = A.save, toast = A.toast, head = A.head;
+
+  /* in-app text prompt (Electron has no window.prompt) */
+  A.ask = function (label, def, cb) {
+    var m = h('div', { 'class': 'modal' }, '<div class="mbox"><h3>' + esc(label) + '</h3><input type="text" id="askv" style="width:100%;margin-top:12px;padding:8px 10px;border:1px solid var(--ink);background:transparent;font:inherit;color:inherit"><div class="mopts"><button class="btn" id="aok">ok</button><button class="btn" id="ano">cancel</button></div></div>');
+    document.body.appendChild(m); var i = $('#askv', m); i.value = def || ''; setTimeout(function () { i.focus(); i.select(); }, 30);
+    function done(v) { m.remove(); if (v !== null) cb(v); }
+    $('#aok', m).onclick = function () { done(i.value); }; $('#ano', m).onclick = function () { done(null); };
+    i.onkeydown = function (e) { if (e.key === 'Enter') done(i.value); else if (e.key === 'Escape') done(null); };
+    m.addEventListener('mousedown', function (e) { if (e.target === m) done(null); });
+  };
   var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   function strip(html) { var t = document.createElement('div'); t.innerHTML = String(html || '').replace(/<br\s*\/?>|<\/div>|<\/p>/gi, '\n'); return t.textContent; }
   function shotPng(node, name, sc) {
@@ -200,7 +210,7 @@
       else if (t.classList.contains('mt')) { cur = S.maps.filter(function (x) { return x.id === t.dataset.id; })[0]; sel = from = null; all(); }
       else if (t.closest('.eg')) { sel = t.closest('.eg').dataset.e; draw(); selbar(); }
     });
-    p.addEventListener('dblclick', function (e) { var mt = e.target.closest('.mt'); if (mt) { var m = S.maps.filter(function (x) { return x.id === mt.dataset.id; })[0], n = prompt('map name', m.name); if (n) { m.name = n; save('maps'); tabs(); } } });
+    p.addEventListener('dblclick', function (e) { var mt = e.target.closest('.mt'); if (mt) { var m = S.maps.filter(function (x) { return x.id === mt.dataset.id; })[0]; A.ask('map name', m.name, function (n) { if (n) { m.name = n; save('maps'); tabs(); } }); } });
     p.addEventListener('input', function (e) { if (e.target.id === 's-lab') { var ed = cur.edges.filter(function (x) { return x.id === sel; })[0]; if (ed) { ed.label = e.target.value; save('maps'); draw(); } } });
     document.addEventListener('keydown', function dk(e) {
       if (!document.body.contains(svg)) return document.removeEventListener('keydown', dk);
@@ -220,7 +230,7 @@
     });
     svg.addEventListener('pointermove', function (e) { if (!drag) return; var q = pt(e); drag.mv = true; drag.n.x = Math.max(30, Math.min(1070, q.x + drag.dx)); drag.n.y = Math.max(24, Math.min(596, q.y + drag.dy)); draw(); });
     svg.addEventListener('pointerup', function () { if (drag && drag.mv) save('maps'); drag = null; });
-    svg.addEventListener('dblclick', function (e) { var g = e.target.closest('.nd'); if (g) { var n = cur.nodes.filter(function (x) { return x.id === g.dataset.n; })[0], v = prompt('rename', n.name); if (v) { n.name = v; save('maps'); draw(); } } });
+    svg.addEventListener('dblclick', function (e) { var g = e.target.closest('.nd'); if (g) { var n = cur.nodes.filter(function (x) { return x.id === g.dataset.n; })[0]; A.ask('rename', n.name, function (v) { if (v) { n.name = v; save('maps'); draw(); } }); } });
     svg.addEventListener('click', function (e) { if (!e.target.closest('.nd') && !e.target.closest('.eg')) { sel = null; draw(); selbar(); } });
   }
 
@@ -244,7 +254,7 @@
     function addFile(f) { A.fileToData(f, 1400, 1400).then(function (u) { if (u) { cur.photos.push(u); save('world'); photos(); } }); }
     p.addEventListener('click', function (e) {
       var t = e.target;
-      if (t.id === 'o-add') { var n = prompt('index name', 'new index'); if (n) { var x = { id: uid(), name: n, quote: '', photos: [], body: '' }; W.tabs.push(x); save('world'); load(x); } }
+      if (t.id === 'o-add') { A.ask('index name', 'new index', function (n) { if (n) { var x = { id: uid(), name: n, quote: '', photos: [], body: '' }; W.tabs.push(x); save('world'); load(x); } }); }
       else if (t.id === 'o-del') { if (W.tabs.length > 1 && confirm('Delete this index?')) { W.tabs.splice(W.tabs.indexOf(cur), 1); save('world'); load(W.tabs[0]); } else if (W.tabs.length < 2) toast('Cannot delete the last index'); }
       else if (t.id === 'o-ins') A.pickImage(1400, 1400).then(function (u) { if (u) { cur.photos.push(u); save('world'); photos(); } });
       else if (t.classList.contains('wt')) load(W.tabs.filter(function (x) { return x.id === t.dataset.id; })[0]);
@@ -252,7 +262,7 @@
       else if (t.tagName === 'IMG' && t.dataset.i) { var lb = $('#o-lb'); lb.hidden = false; lb.innerHTML = '<img alt="" src="' + esc(cur.photos[+t.dataset.i]) + '">'; }
       else if (t.closest('#o-lb')) $('#o-lb').hidden = true;
     });
-    p.addEventListener('dblclick', function (e) { if (e.target.classList.contains('wt')) { var x = W.tabs.filter(function (z) { return z.id === e.target.dataset.id; })[0], n = prompt('index name', x.name); if (n) { x.name = n; save('world'); tabs(); } } });
+    p.addEventListener('dblclick', function (e) { if (e.target.classList.contains('wt')) { var x = W.tabs.filter(function (z) { return z.id === e.target.dataset.id; })[0]; A.ask('index name', x.name, function (n) { if (n) { x.name = n; save('world'); tabs(); } }); } });
     $('#o-q', p).oninput = function () { cur.quote = this.value; save('world'); };
     $('#o-body', p).oninput = function () { cur.body = A.clean(this.innerHTML); save('world'); };
     var dz = $('.wbook', p);
@@ -353,7 +363,7 @@
     sec.addEventListener('click', function (e) {
       var t = e.target;
       if (t.dataset.flip) { var q = t.dataset.flip.split(':'); return flip(q[0], +q[1]); }
-      if (t.id === 'nf') { var n = prompt('Folder name', ''); if (n === null) return; var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: cid || '' }; S.folders.push(f); save('folders'); A.go('folder', f.id); return; }
+      if (t.id === 'nf') { A.ask('Folder name', '', function (n) { var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: cid || '' }; S.folders.push(f); save('folders'); A.go('folder', f.id); }); return; }
       if (t.id === 'nl') return lpDialog(null, draw, cid);
       var mf = t.closest('.mfold');
       if (mf) { if (mf.classList.contains('front')) return A.go('folder', mf.dataset.fid); fi = FL().findIndex(function (x) { return x.id === mf.dataset.fid; }); return layout(); }
@@ -400,7 +410,7 @@
     box.addEventListener('click', function (e) {
       var t = e.target;
       if (t.dataset.flip) return flip(+t.dataset.flip);
-      if (t.id === 'dkf') { var n = prompt('Folder name', ''); if (n === null) return; var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: c.id }; S.folders.push(f); save('folders'); A.go('folder', f.id); return; }
+      if (t.id === 'dkf') { A.ask('Folder name', '', function (n) { var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: c.id }; S.folders.push(f); save('folders'); A.go('folder', f.id); }); return; }
       if (t.id === 'dkl') return lpDialog(null, function () { var I = items(); fi = I.length - 1; draw(); }, c.id);
       var el = t.closest('.dk'); if (!el) return;
       if (!el.classList.contains('front')) { fi = $$('.dk', box).indexOf(el); return layout(); }
@@ -474,10 +484,10 @@
     document.addEventListener('keydown', function k(e) { if (!document.body.contains(stage)) return document.removeEventListener('keydown', k); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return; if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); });
     $('#pv', p).onclick = function () { flip(-1); }; $('#nx', p).onclick = function () { flip(1); };
     $('#close', p).onclick = function () { open = false; draw(); };
-    $('#ren', p).onclick = function () { var n = prompt('Folder name', f.name || ''); if (n !== null) { f.name = n.trim() || 'Untitled'; save('folders'); draw(); } };
+    $('#ren', p).onclick = function () { A.ask('Folder name', f.name || '', function (n) { f.name = n.trim() || 'Untitled'; save('folders'); draw(); }); };
     $('#cover', p).onclick = function () {
-      var v = prompt('Cover color (hex, e.g. #C9A66F). Empty = default', f.cover || ''); if (v === null) return; v = v.trim();
-      if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !A.hexOf(v)) return toast('Not a valid hex code'); f.cover = v ? A.hexOf(v) : ''; save('folders'); draw();
+      A.ask('Cover color (hex, e.g. #C9A66F). Empty = default', f.cover || '', function (v) {
+      v = v.trim(); if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !A.hexOf(v)) return toast('Not a valid hex code'); f.cover = v ? A.hexOf(v) : ''; save('folders'); draw(); });
     };
     $('#delf', p).onclick = function () { if (confirm('Delete this folder and everything in it?')) { S.folders = S.folders.filter(function (x) { return x.id !== f.id; }); save('folders'); if (f.cid && A.findChar(f.cid)) A.go('view', f.cid); else A.go('chars'); } };
     $('#addnote', p).onclick = function () {

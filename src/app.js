@@ -427,8 +427,8 @@
     $('#close', p).onclick = function () { open = reading = editing = false; sel = null; $('#lay', p).textContent = 'layout'; draw(); };
     $('#read', p).onclick = function () { reading = !reading; draw(); };
     $('#cover', p).onclick = function () {
-      var v = prompt('Cover color (hex, e.g. #C9A66F). Empty = default', c.cover || ''); if (v === null) return;
-      v = v.trim(); if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !hexOf(v)) return toast('Not a valid hex code'); c.cover = v ? hexOf(v) : ''; save('chars'); draw();
+      AR.ask('Cover color (hex, e.g. #C9A66F). Empty = default', c.cover || '', function (v) {
+      v = v.trim(); if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !hexOf(v)) return toast('Not a valid hex code'); c.cover = v ? hexOf(v) : ''; save('chars'); draw(); });
     };
     $('#delchar', p).onclick = function () {
       if (!confirm('Delete this character?\n(Cannot be undone. Save a backup from the data menu first.)')) return;
