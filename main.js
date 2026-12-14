@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
@@ -7,6 +7,12 @@ if (!app.requestSingleInstanceLock()) { app.quit(); }
 let win;
 function create() {
   Menu.setApplicationMenu(null);
+  // YouTube embeds need a Referer; pages loaded from a local file have none
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*'] }, (d, cb) => {
+    const h = d.requestHeaders; const r = h['Referer'] || h['referer'];
+    if (!r || /^file:/i.test(r)) h['Referer'] = 'https://archive.local/';
+    cb({ requestHeaders: h });
+  });
   win = new BrowserWindow({
     width: 1366, height: 820, minWidth: 900, minHeight: 600,
     backgroundColor: '#F5F5F5', title: '(archive)', autoHideMenuBar: true,
