@@ -67,8 +67,8 @@
       });
     }
   };
-  var S = { chars: [], memos: [], todos: [], lists: [], backups: [], links: [], ids: [], docs: [], talks: [], maps: [], world: [], meta: {} };
-  var KEYS = ['chars', 'memos', 'todos', 'lists', 'backups', 'links', 'ids', 'docs', 'talks', 'maps', 'world', 'meta'];
+  var S = { chars: [], memos: [], todos: [], lists: [], backups: [], links: [], ids: [], docs: [], talks: [], maps: [], world: [], folders: [], lps: [], meta: {} };
+  var KEYS = ['chars', 'memos', 'todos', 'lists', 'backups', 'links', 'ids', 'docs', 'talks', 'maps', 'world', 'folders', 'lps', 'meta'];
   var pending = {};
   var flush = debounce(function () { Object.keys(pending).forEach(function (k) { DB.set(k, S[k]); }); pending = {}; }, 350);
   function save(k) { pending[k] = 1; flush(); }
@@ -134,10 +134,10 @@
   var MENU = [
     ['chars', 'characters', 'files'], ['idcard', 'id card', ''], ['write', 'writing', ''],
     ['talk', 'records', ''], ['relmap', 'relations', ''], ['world', 'world', ''],
-    ['ideas', 'ideas', ''], ['links', 'links', ''], ['backup', 'backup', '']
+    ['ideas', 'ideas', ''], ['links', 'links', ''], ['lpstore', 'lp storage', ''], ['backup', 'backup', '']
   ];
   function menuCount(k) {
-    var m = { chars: S.chars, idcard: S.ids, write: S.docs, talk: S.talks, relmap: S.maps, world: (S.world[0] && S.world[0].tabs) || [], ideas: S.memos, links: S.links, backup: S.backups }[k];
+    var m = { chars: S.chars, idcard: S.ids, write: S.docs, talk: S.talks, relmap: S.maps, world: (S.world[0] && S.world[0].tabs) || [], ideas: S.memos, links: S.links, lpstore: S.lps, backup: S.backups }[k];
     return m ? m.length : 0;
   }
   function viewHome(main) {
@@ -188,6 +188,7 @@
       var c = { id: uid(), created: today(), rel: [{}], items: [{}], refs: [{ type: 'img' }] }; S.chars.push(c); save('chars'); go('edit', c.id);
     };
     initRail(p, rail);
+    if (window.AR && AR.shelf && S.folders.some(function (f) { return !f.cid; })) { var sc = h('div'); p.appendChild(sc); AR.shelf(sc, ''); }
   }
   function initRail(p, rail) {
     var bar = $('[data-bar]', p), prev = $('[data-rprev]', p), next = $('[data-rnext]', p);
@@ -388,7 +389,7 @@
     var p = h('div', { 'class': 'page wide cfpage' }), open = false, reading = false, editing = false, sel = null, sp = 0, sheetPages = [], pages = [];
     p.innerHTML = '<div class="view-bar closed" id="vbar"><button class="btn" data-go="chars">&lt;- characters</button><button class="btn ob" id="close">close folder</button><span class="grow"></span>' +
       '<span class="ob nav"><button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button></span><span class="grow"></span>' +
-      '<button class="btn ob" id="read">read</button><button class="btn ob" id="addph">+ photo</button><button class="btn ob" id="addnote">+ note</button><button class="btn ob" id="lay">layout</button><button class="btn ob" id="cover">cover</button><button class="btn ob" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
+      '<button class="btn ob" id="read">read</button><button class="btn ob" id="addph">+ photo</button><button class="btn ob" id="addnote" style="display:none!important">+ note</button><button class="btn ob" id="lay">layout</button><button class="btn ob" id="cover">cover</button><button class="btn ob" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
       '<div class="pbar" id="pbar" hidden><span>drag to move</span><label>size <input type="range" id="p-w" min="8" max="45"></label><button class="btn sm" id="p-st">style</button><button class="btn sm" id="p-add">+ add photo to stack</button><button class="btn sm" id="p-del">delete</button></div>' +
       '<div id="stage"></div>';
     main.appendChild(p);
@@ -400,7 +401,7 @@
     function scale() { var r = stage.getBoundingClientRect(), avW = stage.clientWidth - 40, avH = window.innerHeight - 16 - r.top - 56; return Math.max(.25, Math.min(avH / 1122, avW / 2 / 794)); }
     function draw() {
       vbar.classList.toggle('closed', !open); bar.hidden = true; stage.style.cssText = cv();
-      if (!open) { stage.innerHTML = foldHTML(c); return; }
+      if (!open) { stage.innerHTML = '<div class="cl-wrap"><div id="deckc"></div></div>'; if (window.AR && AR.deck) AR.deck($('#deckc', stage), c, function () { open = true; if (!pages.length) rebuild(); draw(); }); else stage.innerHTML = foldHTML(c); return; }
       if (reading) { stage.innerHTML = '<div class="rdv">' + sheet(c) + '</div>'; $('#read', p).textContent = 'folder'; return; }
       $('#read', p).textContent = 'read';
       var s = scale(), w = Math.round(794 * 2 * s), hh = Math.round(1122 * s);
@@ -911,7 +912,7 @@
     S: S, save: save, go: go, h: h, $: $, $$: $$, esc: esc, nl: nl, uid: uid, pad: pad, today: today, clean: clean, toast: toast, head: head,
     hexOf: hexOf, debounce: debounce, hash: hash, pickImage: pickImage, fileToData: fileToData, setPaste: setPaste,
     findChar: function (id) { return findChar(id); }, cur: function () { return cur; },
-    register: function (name, fn) { VIEWS[name] = fn; },
+    register: function (name, fn) { VIEWS[name] = fn; }, notePage: function (n, ed, num) { return notePage(n, ed, num); },
     download: function (blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); },
     shot: function (node, scale) { return window.html2canvas(node, { scale: scale || 2, backgroundColor: null, useCORS: true, logging: false }); }
   };

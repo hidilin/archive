@@ -261,5 +261,252 @@
     A.setPaste(function (e) { var f = imgFromClip(e); if (f) { e.preventDefault(); addFile(f); } });
   }
 
+
+  /* ================= SHELF: free folders + LP records (on the characters screen) ================= */
+  function ytParse(u) {
+    u = String(u || '').trim(); var m;
+    if ((m = u.match(/[?&]list=([\w-]+)/)) && !/[?&]v=/.test(u) && !/youtu\.be\//.test(u)) return { kind: 'list', id: m[1] };
+    if ((m = u.match(/(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([\w-]{11})/))) return { kind: 'v', id: m[1] };
+    return null;
+  }
+  var playingId = '';
+  function setSpin() { $$('.lp').forEach(function (el) { var d = $('.disc', el); if (d) d.classList.toggle('spin', el.dataset.lid === playingId); }); }
+  var player = null;
+  function charName(cid) { var c = cid && A.findChar(cid); return c ? (c.ko || c.en || '') : ''; }
+  function ensurePlayer() {
+    if (player) return player;
+    player = h('div', { 'class': 'lpp min', id: 'lpp' });
+    player.innerHTML = '<div class="lpp-v"></div><a class="lpp-o" target="_blank" rel="noopener">open on youtube</a>';
+    document.body.appendChild(player);
+    var np = $('#nowp');
+    np.addEventListener('click', function (e) {
+      if (e.target.dataset.stop !== undefined) { $('.lpp-v', player).innerHTML = ''; np.hidden = true; player.classList.add('min'); playingId = ''; setSpin(); }
+      else if (e.target.dataset.vid !== undefined) player.classList.toggle('min');
+    });
+    return player;
+  }
+  function playLP(lp) {
+    var y = ytParse(lp.url); if (!y) return toast('Add a valid YouTube link to this LP');
+    var pl = ensurePlayer(), src = y.kind === 'v' ? 'https://www.youtube.com/embed/' + y.id + '?autoplay=1&rel=0&playsinline=1' : 'https://www.youtube.com/embed/videoseries?list=' + y.id + '&autoplay=1&rel=0';
+    $('.lpp-v', pl).innerHTML = '<iframe src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>';
+    var np = $('#nowp'), parts = [lp.title || 'untitled', lp.artist, charName(lp.cid)].filter(Boolean);
+    np.innerHTML = '<i class="np-d"></i><span class="np-t">now playing &mdash; ' + esc(parts.join(' / ')) + '</span><button type="button" data-vid title="show / hide video">video</button><button type="button" data-stop title="stop">&times;</button>';
+    np.hidden = false; pl.classList.add('min'); $('.lpp-o', pl).href = lp.url; playingId = lp.id; setSpin();
+  }
+  function discHTML(lp, d) { return '<span class="disc' + (lp.id === playingId ? ' spin' : '') + '" style="--d:' + d + 'px"><i class="dc-g"></i><i class="dc-l" style="--lc:' + (A.hexOf(lp.color || '') || '#B3402E') + '"><b>' + esc((lp.title || '').slice(0, 22)) + '</b></i><i class="dc-s"></i></span>'; }
+  function lpDialog(lp, after, dcid) {
+    var isNew = !lp; lp = lp || { id: uid(), title: '', artist: '', url: '', color: '', cid: dcid || '' };
+    var m = h('div', { 'class': 'modal' }, '<div class="mbox lpd"><h3>' + (isNew ? 'new LP' : 'edit LP') + '</h3>' +
+      '<label class="f"><span>title</span><input data-k="title" value="' + esc(lp.title) + '"></label><label class="f"><span>artist</span><input data-k="artist" value="' + esc(lp.artist) + '"></label>' +
+      '<label class="f"><span>youtube link</span><input data-k="url" placeholder="https://www.youtube.com/watch?v=..." value="' + esc(lp.url) + '"></label>' +
+      '<label class="f"><span>character (optional)</span><select data-k="cid"><option value="">&mdash; none (main playlist)</option>' + S.chars.map(function (c) { return '<option value="' + c.id + '"' + (lp.cid === c.id ? ' selected' : '') + '>' + esc(c.ko || c.en || 'Untitled') + '</option>'; }).join('') + '</select></label>' +
+      '<label class="f"><span>label color (hex)</span><input data-k="color" placeholder="#B3402E" value="' + esc(lp.color) + '"></label>' +
+      '<div class="mopts"><button class="btn pri" data-a="ok">save</button>' + (isNew ? '' : '<button class="btn" data-a="del">delete</button>') + '<button class="btn" data-a="x">cancel</button></div></div>');
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) {
+      var act = e.target.dataset && e.target.dataset.a; if (!act && e.target !== m) return; if (!act) act = 'x';
+      if (act === 'ok') {
+        $$('input,select', m).forEach(function (i) { lp[i.dataset.k] = i.value.trim(); });
+        if (lp.color && /^[0-9a-f]{3,6}$/i.test(lp.color)) lp.color = '#' + lp.color;
+        if (lp.url && !ytParse(lp.url)) return toast('That does not look like a YouTube link');
+        if (isNew) S.lps.push(lp); save('lps'); m.remove(); after && after();
+      } else if (act === 'del') { if (confirm('Delete this LP?')) { S.lps = S.lps.filter(function (x) { return x.id !== lp.id; }); save('lps'); m.remove(); after && after(); } }
+      else m.remove();
+    });
+  }
+  A.shelf = function (sec, cid) {
+    var fi = 0, li = 0, FD = 28, LD = 36;
+    function FL() { return S.folders.filter(function (f) { return (f.cid || '') === (cid || ''); }); }
+    function LL() { return cid ? S.lps.filter(function (l) { return l.cid === cid; }) : []; }
+    function draw() {
+      var F = FL(), L = LL(); fi = Math.min(fi, Math.max(0, F.length - 1)); li = Math.min(li, Math.max(0, L.length - 1));
+      sec.className = 'shelf' + (cid ? ' sm' : '');
+      var nav = function (k, n) { return n > 1 ? '<div class="stk-nav"><button class="btn sm" data-flip="' + k + ':-1">&lsaquo;</button><span id="pos-' + k + '"></span><button class="btn sm" data-flip="' + k + ':1">&rsaquo;</button></div>' : '<div class="stk-nav"><span id="pos-' + k + '"></span></div>'; };
+      sec.innerHTML = '<div class="sh-h"><h3 class="sub-h">folders <i>' + F.length + '</i></h3>' + (cid ? '<button class="btn sm" id="nf">+ folder</button>' : '') + '</div>' +
+        (F.length ? '<div class="stk fstk" data-s="f" style="height:' + (170 + Math.min(F.length - 1, 5) * FD) + 'px">' + F.map(function (f) {
+          return '<button class="mfold" type="button" data-fid="' + f.id + '" style="' + (A.hexOf(f.cover || '') ? '--cv:' + A.hexOf(f.cover) : '') + '"><span class="mf-tab">' + esc(f.name || 'Untitled') + '</span><span class="mf-body"><span class="mf-l"><b>' + esc(f.name || 'Untitled') + '</b><small>' + (f.notes || []).length + ' pages</small></span></span></button>'; }).join('') + '</div>' + nav('f', F.length) : '<p class="empty">// no folders yet</p>') +
+        (cid ? '<div class="sh-h"><h3 class="sub-h">records <i>' + L.length + '</i></h3><button class="btn sm" id="nl">+ LP</button></div>' +
+          (L.length ? '<div class="stk lstk" data-s="l" style="width:' + (130 + Math.min(L.length - 1, 5) * LD) + 'px;height:' + (130 + 50) + 'px">' + L.map(function (l) { return lpItem(l, 130); }).join('') + '</div>' + nav('l', L.length) : '<p class="empty">// no records yet</p>') : '');
+      layout();
+    }
+    function layout() {
+      var F = FL(), L = LL();
+      $$('.mfold', sec).forEach(function (el) {
+        var i = F.findIndex(function (x) { return x.id === el.dataset.fid; }), k = (i - fi + F.length) % F.length;
+        el.style.setProperty('--k', Math.min(k, 6)); el.style.setProperty('--tx', (4 + (k % 4) * 23) + '%'); el.style.zIndex = 100 - k; el.classList.toggle('far', k > 5); el.classList.toggle('front', k === 0);
+      });
+      $$('.lp', sec).forEach(function (el) {
+        var i = L.findIndex(function (x) { return x.id === el.dataset.lid; }), k = (i - li + L.length) % L.length;
+        el.style.setProperty('--k', Math.min(k, 6)); el.style.zIndex = 100 - k; el.classList.toggle('far', k > 5); el.classList.toggle('front', k === 0);
+      });
+      var pf = $('#pos-f', sec), pl = $('#pos-l', sec);
+      if (pf && F.length) pf.textContent = (fi + 1) + ' / ' + F.length + ' · ' + (F[fi].name || 'Untitled');
+      if (pl && L.length) pl.textContent = (li + 1) + ' / ' + L.length + ' · ' + (L[li].title || 'untitled');
+    }
+    function flip(k, d) { if (k === 'f') { var n = FL().length; fi = (fi + d + n) % n; } else { var m = LL().length; li = (li + d + m) % m; } layout(); }
+    draw();
+    var wt = 0;
+    sec.addEventListener('wheel', function (e) {
+      var st = e.target.closest('.stk'); if (!st) return; e.preventDefault();
+      var now = Date.now(); if (now - wt < 160) return; wt = now; var k = st.dataset.s; if ((k === 'f' ? FL() : LL()).length > 1) flip(k, e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
+    sec.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.dataset.flip) { var q = t.dataset.flip.split(':'); return flip(q[0], +q[1]); }
+      if (t.id === 'nf') { var n = prompt('Folder name', ''); if (n === null) return; var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: cid || '' }; S.folders.push(f); save('folders'); A.go('folder', f.id); return; }
+      if (t.id === 'nl') return lpDialog(null, draw, cid);
+      var mf = t.closest('.mfold');
+      if (mf) { if (mf.classList.contains('front')) return A.go('folder', mf.dataset.fid); fi = FL().findIndex(function (x) { return x.id === mf.dataset.fid; }); return layout(); }
+      var lp = t.closest('.lp');
+      if (lp) {
+        if (!lp.classList.contains('front')) { li = LL().findIndex(function (x) { return x.id === lp.dataset.lid; }); return layout(); }
+        lpClick(e, draw);
+      }
+    });
+  };
+
+  /* ================= DECK: main file -> added folders -> theme LPs (one stack on the character screen) ================= */
+  var deckPos = {};
+  A.deck = function (box, c, openMain) {
+    function items() {
+      var out = [{ t: 'main' }];
+      S.folders.filter(function (f) { return f.cid === c.id; }).forEach(function (f) { out.push({ t: 'f', f: f }); });
+      S.lps.filter(function (l) { return l.cid === c.id; }).forEach(function (l) { out.push({ t: 'l', l: l }); });
+      return out;
+    }
+    var fi = deckPos[c.id] || 0;
+    function html(it) {
+      if (it.t === 'main') return '<button class="fold dk" type="button" data-t="main"><span class="fd-back"></span><span class="fd-tab">CASE No.' + esc(c.no || pad(S.chars.indexOf(c) + 1)) + '</span><span class="fd-front"><span class="fd-label"><i>CASE FILE</i><b>' + esc(c.ko || c.en || 'Untitled') + '</b><em>' + esc(c.en || '') + '</em><small>' + esc(c.sub || '') + '</small></span><span class="fd-band"></span></span></button>';
+      if (it.t === 'f') { var f = it.f; return '<button class="fold dk" type="button" data-t="f" data-id="' + f.id + '" style="' + (A.hexOf(f.cover || '') ? '--cv:' + A.hexOf(f.cover) : '') + '"><span class="fd-back"></span><span class="fd-tab">' + esc(f.name || 'Untitled') + '</span><span class="fd-front"><span class="fd-label"><i>FOLDER</i><b>' + esc(f.name || 'Untitled') + '</b><em>' + (f.notes || []).length + ' pages</em></span><span class="fd-band"></span></span></button>'; }
+      var l = it.l; return '<button class="fold dk lpc" type="button" data-t="l" data-id="' + l.id + '"><span class="fd-back"></span><span class="fd-tab">LP &middot; ' + esc(l.title || 'untitled') + '</span><span class="fd-front"><span class="dk-disc">' + discHTML(l, 250) + '</span><span class="fd-label"><i>THEME SONG</i><b>' + esc(l.title || 'untitled') + '</b><em>' + esc(l.artist || '') + '</em></span></span><span class="dk-e" data-e title="edit">&hellip;</span></button>';
+    }
+    function draw() {
+      var I = items(); fi = Math.min(fi, I.length - 1);
+      box.innerHTML = '<div class="deck" style="--dn:' + Math.min(I.length - 1, 5) + '">' + I.map(html).join('') + '</div>' +
+        '<div class="stk-nav deck-nav">' + (I.length > 1 ? '<button class="btn sm" data-flip="-1">&lsaquo;</button>' : '') + '<span id="dpos"></span>' + (I.length > 1 ? '<button class="btn sm" data-flip="1">&rsaquo;</button>' : '') + '</div>' +
+        '<div class="deck-add"><button class="btn sm" id="dkf">+ folder</button><button class="btn sm" id="dkl">+ LP</button></div><p class="fd-hint">flip with the arrows or mouse wheel &middot; click the front one</p>';
+      layout();
+    }
+    function layout() {
+      var I = items(), els = $$('.dk', box);
+      els.forEach(function (el, i) { var k = (i - fi + I.length) % I.length; el.style.setProperty('--k', Math.min(k, 6)); el.style.setProperty('--tx', (6 + (k % 4) * 21) + '%'); el.style.zIndex = 100 - k; el.classList.toggle('far', k > 5); el.classList.toggle('front', k === 0); });
+      var it = I[fi], nm = it.t === 'main' ? 'character file' : it.t === 'f' ? 'folder · ' + (it.f.name || 'Untitled') : 'LP · ' + (it.l.title || 'untitled');
+      $('#dpos', box).textContent = (fi + 1) + ' / ' + I.length + ' · ' + nm; deckPos[c.id] = fi;
+    }
+    function flip(d) { var n = items().length; fi = (fi + d + n) % n; layout(); }
+    draw();
+    var wt = 0;
+    box.addEventListener('wheel', function (e) { if (!e.target.closest('.deck')) return; e.preventDefault(); var now = Date.now(); if (now - wt < 170) return; wt = now; if (items().length > 1) flip(e.deltaY > 0 ? 1 : -1); }, { passive: false });
+    box.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.dataset.flip) return flip(+t.dataset.flip);
+      if (t.id === 'dkf') { var n = prompt('Folder name', ''); if (n === null) return; var f = { id: uid(), name: n.trim() || 'Untitled', cover: '', notes: [], cid: c.id }; S.folders.push(f); save('folders'); A.go('folder', f.id); return; }
+      if (t.id === 'dkl') return lpDialog(null, function () { var I = items(); fi = I.length - 1; draw(); }, c.id);
+      var el = t.closest('.dk'); if (!el) return;
+      if (!el.classList.contains('front')) { fi = $$('.dk', box).indexOf(el); return layout(); }
+      if (el.dataset.t === 'main') return openMain();
+      if (el.dataset.t === 'f') return A.go('folder', el.dataset.id);
+      var lp = S.lps.filter(function (x) { return x.id === el.dataset.id; })[0]; if (!lp) return;
+      if (t.closest('[data-e]') || !lp.url) return lpDialog(lp, draw);
+      playLP(lp);
+    });
+  };
+
+  function lpItem(l, d) { return '<div class="lp" style="width:' + d + 'px" data-lid="' + l.id + '"><button class="lp-d" type="button" title="play">' + discHTML(l, d) + '</button><div class="lp-c"><b>' + esc(l.title || 'untitled') + '</b><small>' + esc([l.artist, charName(l.cid)].filter(Boolean).join(' · ')) + '</small></div><button class="lp-e" type="button" data-e title="edit">&hellip;</button></div>'; }
+  function lpClick(e, redraw) {
+    var lp = e.target.closest('.lp'); if (!lp) return; var item = S.lps.filter(function (x) { return x.id === lp.dataset.lid; })[0]; if (!item) return;
+    if (e.target.closest('[data-e]') || !item.url) return lpDialog(item, redraw);
+    playLP(item);
+  }
+  /* ================= LP STORAGE (all records / main playlist) ================= */
+  function viewLpStore(main) {
+    var flt = 'all', p = h('div', { 'class': 'page wide' });
+    p.innerHTML = head('lp', 'LP Storage', '<span class="mono pos" id="ln"></span><button class="btn pri" id="nl">+ LP</button>') + '<div class="mtabs" id="lf"></div><div class="lpshelf big" id="lg"></div>';
+    main.appendChild(p);
+    function draw() {
+      var chips = [['all', 'all'], ['main', 'main playlist']], seen = {};
+      S.lps.forEach(function (l) { if (l.cid && !seen[l.cid] && A.findChar(l.cid)) { seen[l.cid] = 1; chips.push([l.cid, charName(l.cid)]); } });
+      $('#lf', p).innerHTML = chips.map(function (c) { return '<button class="mt' + (flt === c[0] ? ' on' : '') + '" data-f="' + c[0] + '">' + esc(c[1]) + '</button>'; }).join('');
+      var ll = S.lps.filter(function (l) { return flt === 'all' || (flt === 'main' ? !l.cid : l.cid === flt); });
+      $('#ln', p).textContent = ll.length + ' records';
+      $('#lg', p).innerHTML = ll.map(function (l) { return lpItem(l, 170); }).join('') || '<p class="empty">// no records here yet &mdash; press + LP</p>';
+    }
+    draw();
+    p.addEventListener('click', function (e) {
+      var t = e.target; if (t.id === 'nl') return lpDialog(null, draw, flt !== 'all' && flt !== 'main' ? flt : '');
+      if (t.dataset.f) { flt = t.dataset.f; draw(); return; }
+      lpClick(e, draw);
+    });
+  }
+  A.register('lpstore', viewLpStore);
+
+  /* ================= FREE FOLDER (simple sheet / line note / interview record) ================= */
+  function viewFolder(main) {
+    var f = S.folders.filter(function (x) { return x.id === A.cur().id; })[0]; if (!f) return A.go('chars');
+    if (!f.notes) f.notes = [];
+    var open = false, sp = 0, pages = [];
+    var p = h('div', { 'class': 'page wide cfpage' });
+    p.innerHTML = '<div class="view-bar closed" id="vbar">' + (f.cid && A.findChar(f.cid) ? '<button class="btn" data-go="view" data-id="' + f.cid + '">&lt;- ' + esc(charName(f.cid) || 'character') + '</button>' : '<button class="btn" data-go="chars">&lt;- characters</button>') + '<button class="btn ob" id="close">close folder</button><span class="grow"></span>' +
+      '<span class="ob nav"><button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button></span><span class="grow"></span>' +
+      '<button class="btn ob" id="addnote">+ note</button><button class="btn" id="ren">rename</button><button class="btn" id="cover">cover</button><button class="btn" id="delf">delete</button></div><div id="stage"></div>';
+    main.appendChild(p);
+    var stage = $('#stage', p), vbar = $('#vbar', p);
+    function cvs() { var hx = A.hexOf(f.cover || ''); return hx ? '--cv:' + hx : ''; }
+    function noteById(id) { return f.notes.filter(function (x) { return x.id === id; })[0]; }
+    function rebuild() { pages = f.notes.map(function (n, i) { return A.notePage(n, true, i + 1); }); if (sp > Math.ceil(pages.length / 2) - 1) sp = Math.max(0, Math.ceil(pages.length / 2) - 1); }
+    function scale() { var r = stage.getBoundingClientRect(); return Math.max(.25, Math.min((window.innerHeight - 16 - r.top - 56) / 1122, (stage.clientWidth - 40) / 2 / 794)); }
+    function draw() {
+      vbar.classList.toggle('closed', !open); stage.style.cssText = cvs();
+      if (!open) {
+        stage.innerHTML = '<div class="fold-stage"><button class="fold" id="fold" type="button"><span class="fd-back"></span><span class="fd-tab">FOLDER</span><span class="fd-front"><span class="fd-label"><i>FILE</i><b>' + esc(f.name || 'Untitled') + '</b><em>' + f.notes.length + ' notes</em></span><span class="fd-band"></span></span></button><p class="fd-hint">click the folder to open</p></div>'; return;
+      }
+      if (!pages.length) { stage.innerHTML = '<div class="cf open"><p class="empty" style="padding:40px;margin:0">// empty &mdash; press + note</p></div>'; $('#pn', p).textContent = ''; return; }
+      var s = scale(), w = Math.round(794 * 2 * s), hh = Math.round(1122 * s);
+      stage.innerHTML = '<div class="cf open"><div class="spwrap" style="width:' + w + 'px;height:' + hh + 'px"><div class="spread" id="spread" style="width:1588px;height:1122px;transform:scale(' + s + ');transform-origin:0 0"></div></div></div>';
+      var spr = $('#spread', stage), a = pages[sp * 2], b = pages[sp * 2 + 1];
+      spr.appendChild(a); if (b) spr.appendChild(b); else { var bl = h('div', { 'class': 'pg cs blank' }); bl.style.width = '794px'; bl.style.height = '1122px'; spr.appendChild(bl); }
+      var n = Math.ceil(pages.length / 2); $('#pn', p).textContent = (sp * 2 + 1) + (b ? '-' + (sp * 2 + 2) : '') + ' / ' + pages.length;
+      $('#pv', p).disabled = sp <= 0; $('#nx', p).disabled = sp >= n - 1;
+    }
+    function flip(d) { var n = Math.ceil(pages.length / 2); if (sp + d >= 0 && sp + d < n) { sp += d; draw(); } }
+    rebuild(); draw();
+    window.addEventListener('resize', function r() { if (!document.body.contains(stage)) return window.removeEventListener('resize', r); if (open) draw(); });
+    document.addEventListener('keydown', function k(e) { if (!document.body.contains(stage)) return document.removeEventListener('keydown', k); if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable) return; if (e.key === 'ArrowRight') flip(1); else if (e.key === 'ArrowLeft') flip(-1); });
+    $('#pv', p).onclick = function () { flip(-1); }; $('#nx', p).onclick = function () { flip(1); };
+    $('#close', p).onclick = function () { open = false; draw(); };
+    $('#ren', p).onclick = function () { var n = prompt('Folder name', f.name || ''); if (n !== null) { f.name = n.trim() || 'Untitled'; save('folders'); draw(); } };
+    $('#cover', p).onclick = function () {
+      var v = prompt('Cover color (hex, e.g. #C9A66F). Empty = default', f.cover || ''); if (v === null) return; v = v.trim();
+      if (/^[0-9a-f]{3,6}$/i.test(v)) v = '#' + v; if (v && !A.hexOf(v)) return toast('Not a valid hex code'); f.cover = v ? A.hexOf(v) : ''; save('folders'); draw();
+    };
+    $('#delf', p).onclick = function () { if (confirm('Delete this folder and everything in it?')) { S.folders = S.folders.filter(function (x) { return x.id !== f.id; }); save('folders'); if (f.cid && A.findChar(f.cid)) A.go('view', f.cid); else A.go('chars'); } };
+    $('#addnote', p).onclick = function () {
+      var m = h('div', { 'class': 'modal' }, '<div class="mbox"><h3>add to this folder</h3><div class="mopts"><button class="btn" data-t="sheet">character sheet</button><button class="btn" data-t="lines">line note</button><button class="btn" data-t="interview">interview record</button><button class="btn" data-t="">cancel</button></div></div>');
+      document.body.appendChild(m);
+      m.addEventListener('click', function (e) {
+        var t = e.target.dataset && e.target.dataset.t; if (t === undefined && e.target !== m) return; m.remove(); if (!t) return;
+        f.notes.push({ id: uid(), type: t, f: { date: A.today() }, body: '', lines: t === 'interview' ? [{ who: '', text: '' }] : [] });
+        save('folders'); rebuild(); sp = Math.ceil(pages.length / 2) - 1; draw();
+      });
+    };
+    stage.addEventListener('input', function (e) {
+      var t = e.target, pg = t.closest && t.closest('.np'); if (!pg) return; var n = noteById(pg.dataset.nid); if (!n) return;
+      if (t.dataset.nf) { n.f = n.f || {}; n.f[t.dataset.nf] = t.value; }
+      else if (t.dataset.nb !== undefined) n.body = A.clean(t.innerHTML);
+      else if (t.dataset.iw !== undefined) n.lines[+t.closest('.iv-r').dataset.i].who = t.value;
+      else if (t.dataset.it !== undefined) n.lines[+t.closest('.iv-r').dataset.i].text = A.clean(t.innerHTML);
+      save('folders');
+    });
+    stage.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest('#fold')) { open = true; draw(); return; }
+      var pg = t.closest('.np'); if (!pg) return;
+      if (t.dataset.nd !== undefined) { if (confirm('Delete this page?')) { f.notes = f.notes.filter(function (x) { return x.id !== pg.dataset.nid; }); save('folders'); rebuild(); draw(); } }
+      else if (t.dataset.addl !== undefined) { noteById(pg.dataset.nid).lines.push({ who: '', text: '' }); save('folders'); rebuild(); draw(); }
+      else if (t.dataset.dl !== undefined) { var nn = noteById(pg.dataset.nid); nn.lines.splice(+t.dataset.dl, 1); if (!nn.lines.length) nn.lines.push({ who: '', text: '' }); save('folders'); rebuild(); draw(); }
+    });
+  }
+  A.register('folder', viewFolder);
+
   A.register('idcard', viewId); A.register('write', viewWrite); A.register('talk', viewTalk); A.register('relmap', viewRel); A.register('world', viewWorld);
 })();
