@@ -24,7 +24,7 @@
         if (c.nodeType === 3) return;
         if (c.nodeType !== 1) { n.removeChild(c); return; }
         var tag = c.tagName.toLowerCase();
-        if (['span', 'div', 'br', 'b', 'i', 'font', 'p'].indexOf(tag) < 0) {
+        if (['span', 'div', 'br', 'b', 'i', 'font', 'p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'code', 'strong', 'em', 's', 'u', 'hr', 'mark'].indexOf(tag) < 0) {
           var txt = document.createTextNode(c.textContent); n.replaceChild(txt, c); return;
         }
         var col = '';
@@ -35,8 +35,59 @@
         walk(c);
       });
     })(t.content);
-    return t.innerHTML;
+    return t.innerHTML.replace(/\u200b/g, '');
   }
+
+  /* ----- markdown ----- */
+  function mdInline(s) {
+    s = esc(s);
+    return s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/~~([^~]+)~~/g, '<s>$1</s>').replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, '$1<em>$2</em>');
+  }
+  function mdText(src) {
+    var out = [], buf = [], list = '';
+    function flush() { if (buf.length) { out.push(buf.join('<br>')); buf = []; } }
+    function endList() { if (list) { out.push('</' + list + '>'); list = ''; } }
+    String(src || '').split('\n').forEach(function (ln) {
+      var m;
+      if ((m = /^(#{1,3})\s+(.*)$/.exec(ln))) { flush(); endList(); out.push('<h' + m[1].length + '>' + mdInline(m[2]) + '</h' + m[1].length + '>'); }
+      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { flush(); if (list !== 'ul') { endList(); out.push('<ul>'); list = 'ul'; } out.push('<li>' + mdInline(m[1]) + '</li>'); }
+      else if ((m = /^\s*\d+\.\s+(.*)$/.exec(ln))) { flush(); if (list !== 'ol') { endList(); out.push('<ol>'); list = 'ol'; } out.push('<li>' + mdInline(m[1]) + '</li>'); }
+      else if ((m = /^>\s?(.*)$/.exec(ln))) { flush(); endList(); out.push('<blockquote>' + mdInline(m[1]) + '</blockquote>'); }
+      else if (/^\s*(-{3,}|\*{3,})\s*$/.test(ln)) { flush(); endList(); out.push('<hr>'); }
+      else { endList(); buf.push(mdInline(ln)); }
+    });
+    flush(); endList(); return out.join('');
+  }
+  /* live markdown while typing in any rich text box */
+  document.addEventListener('input', function (e) {
+    if (e.inputType !== 'insertText' || !e.target.closest) return;
+    var box = e.target.closest('[data-hl][contenteditable="true"]'); if (!box) return;
+    var sel = window.getSelection(); if (!sel.rangeCount || !sel.isCollapsed) return;
+    var node = sel.anchorNode; if (!node || node.nodeType !== 3) return;
+    var off = sel.anchorOffset, txt = node.data.slice(0, off), ch = e.data, m;
+    if (ch === ' ' || ch === ' ') {
+      var first = !node.previousSibling || node.previousSibling.nodeName === 'BR';
+      if (first && (m = /^(#{1,3}|[-*]|>|\d+\.)[  ]$/.exec(txt))) {
+        node.data = '\u200b' + node.data.slice(off); var r = document.createRange(); r.setStart(node, 1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+        var k = m[1];
+        if (k[0] === '#') document.execCommand('formatBlock', false, 'h' + k.length);
+        else if (k === '>') document.execCommand('formatBlock', false, 'blockquote');
+        else if (/\d/.test(k)) document.execCommand('insertOrderedList');
+        else document.execCommand('insertUnorderedList');
+      }
+      return;
+    }
+    if ('*`~'.indexOf(ch) < 0) return;
+    var pats = [[/\*\*([^*\s][^*]*?)\*\*$/, 'strong', 1], [/~~([^~]+)~~$/, 's', 1], [/`([^`]+)`$/, 'code', 1], [/(^|[^*])\*([^*\s][^*]*?)\*$/, 'em', 2]];
+    for (var i = 0; i < pats.length; i++) {
+      m = pats[i][0].exec(txt); if (!m) continue;
+      var inner = m[pats[i][2]], len = m[0].length - (pats[i][2] === 2 ? m[1].length : 0), r2 = document.createRange();
+      r2.setStart(node, off - len); r2.setEnd(node, off); sel.removeAllRanges(); sel.addRange(r2);
+      var tg = pats[i][1];
+      document.execCommand('insertHTML', false, '<' + tg + '>' + esc(inner) + '</' + tg + '>&#8203;'); return;
+    }
+  });
+
 
   /* ================= storage (IndexedDB) ================= */
   var DB = {
@@ -154,7 +205,7 @@
       '<div class="dr-front"><i></i><i></i><i></i></div>' +
       '<button class="dr-theme" type="button" data-theme-toggle>theme</button>' +
       '</section>';
-    var tb = $('.dr-theme', main); if (tb) tb.textContent = 'theme: ' + (S.meta.theme === 'vintage' ? 'vintage' : 'mono');
+    var tb = $('.dr-theme', main); if (tb) tb.textContent = 'theme: ' + (['vintage', 'ios'].indexOf(S.meta.theme) < 0 ? 'mono' : S.meta.theme);
     $$('.dr-f', main).forEach(function (f) {
       f.addEventListener('click', function () {
         f.classList.add('pull'); main.querySelector('.drawer').classList.add('leaving');
@@ -257,7 +308,7 @@
   function cval(f, d) {
     var v = String(d[f.k] || '').trim(); if (!v) return '';
     if (f.t === 'c') { var hx = hexOf(v); if (hx) { var rest = v.replace(hx, '').trim(); return '<i class="cs-sw" style="background:' + hx + '"></i><span class="cs-hex">' + esc(hx.toUpperCase()) + '</span>' + (rest ? ' ' + esc(rest) : ''); } }
-    return nl(v);
+    return f.t === 'a' ? mdText(v) : nl(v);
   }
   function ctable(s, d) {
     var list = []; s.f.forEach(function (f) { var v = cval(f, d); if (v) list.push({ f: f, v: v }); });
@@ -387,9 +438,9 @@
     var c = findChar(cur.id); if (!c) return go('chars');
     if (!c.piles) c.piles = []; if (!c.notes) c.notes = [];
     var p = h('div', { 'class': 'page wide cfpage' }), open = false, reading = false, editing = false, sel = null, sp = 0, sheetPages = [], pages = [];
-    p.innerHTML = '<div class="view-bar closed" id="vbar"><button class="btn" data-go="chars">&lt;- characters</button><button class="btn ob" id="close">close folder</button><span class="grow"></span>' +
+    p.innerHTML = '<div class="view-bar closed" id="vbar"><button class="btn" data-go="chars">&lt;- characters</button><button class="btn" data-go="mood" data-id="' + c.id + '">MOODBOARD</button><button class="btn ob" id="close">close folder</button><span class="grow"></span>' +
       '<span class="ob nav"><button class="btn sm" id="pv">&lsaquo;</button><span class="mono pos" id="pn"></span><button class="btn sm" id="nx">&rsaquo;</button></span><span class="grow"></span>' +
-      '<button class="btn ob" id="read">read</button><button class="btn ob" id="addph">+ photo</button><button class="btn ob" id="addnote" style="display:none!important">+ note</button><button class="btn ob" id="lay">layout</button><button class="btn ob" id="cover">cover</button><button class="btn ob" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
+      '<button class="btn ob" id="read">read</button><button class="btn ob" id="addph" style="display:none!important">+ photo</button><button class="btn ob" id="addnote" style="display:none!important">+ note</button><button class="btn ob" id="lay" style="display:none!important">layout</button><button class="btn ob" id="cover">cover</button><button class="btn ob" id="dl">download</button><button class="btn" data-go="edit" data-id="' + c.id + '">edit</button><button class="btn" id="delchar">delete</button></div>' +
       '<div class="pbar" id="pbar" hidden><span>drag to move</span><label>size <input type="range" id="p-w" min="8" max="45"></label><button class="btn sm" id="p-st">style</button><button class="btn sm" id="p-add">+ add photo to stack</button><button class="btn sm" id="p-del">delete</button></div>' +
       '<div id="stage"></div>';
     main.appendChild(p);
@@ -447,7 +498,7 @@
       document.body.appendChild(m);
       m.addEventListener('click', function (e) {
         var t = e.target.dataset && e.target.dataset.t; if (t === undefined && e.target !== m) return; m.remove(); if (!t) return;
-        var n = { id: uid(), type: t, f: { date: today() }, body: '', lines: t === 'interview' ? [{ who: '', text: '' }] : [] };
+        var n = { id: uid(), type: t, f: { date: today(), officer: t === 'interview' ? (S.meta.user || '') : '' }, body: '', lines: t === 'interview' ? [{ who: '', text: '' }] : [] };
         c.notes.push(n); save('chars'); reading = false; rebuild(); sp = Math.ceil(pages.length / 2) - 1; draw(); toast('Note added');
       });
     };
@@ -903,13 +954,14 @@
   $('#d-file').onchange = function (e) { var f = e.target.files[0]; if (f) importAll(f); e.target.value = ''; };
 
   /* ================= theme ================= */
-  function applyTheme() { document.body.setAttribute('data-theme', S.meta.theme === 'vintage' ? 'vintage' : 'mono'); var b = $('#themebtn'); if (b) b.textContent = 'theme: ' + (S.meta.theme === 'vintage' ? 'vintage' : 'mono'); }
-  function toggleTheme() { S.meta.theme = S.meta.theme === 'vintage' ? 'mono' : 'vintage'; save('meta'); applyTheme(); }
+  var THEMES = ['mono', 'vintage', 'ios'];
+  function applyTheme() { var t = THEMES.indexOf(S.meta.theme) < 0 ? 'mono' : S.meta.theme; document.body.setAttribute('data-theme', t); var b = $('#themebtn'); if (b) b.textContent = 'theme: ' + t; }
+  function toggleTheme() { var i = THEMES.indexOf(S.meta.theme); S.meta.theme = THEMES[(i + 1) % THEMES.length]; save('meta'); applyTheme(); }
   document.addEventListener('click', function (e) { if (e.target.closest('[data-theme-toggle]')) toggleTheme(); });
 
   /* ================= shared api for feature modules ================= */
   window.AR = {
-    S: S, save: save, go: go, h: h, $: $, $$: $$, esc: esc, nl: nl, uid: uid, pad: pad, today: today, clean: clean, toast: toast, head: head,
+    S: S, save: save, go: go, h: h, $: $, $$: $$, esc: esc, nl: nl, uid: uid, pad: pad, today: today, clean: clean, mdText: mdText, toast: toast, head: head,
     hexOf: hexOf, debounce: debounce, hash: hash, pickImage: pickImage, fileToData: fileToData, setPaste: setPaste,
     findChar: function (id) { return findChar(id); }, cur: function () { return cur; },
     register: function (name, fn) { VIEWS[name] = fn; }, notePage: function (n, ed, num) { return notePage(n, ed, num); },
@@ -927,6 +979,7 @@
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       applyTheme();
       go('home');
+      if (!S.meta.userAsked) setTimeout(function () { if (!window.AR || !AR.ask) return; AR.ask('Your name (default officer in interview records)', '', function (v) { S.meta.user = v.trim(); S.meta.userAsked = true; save('meta'); }, function () { S.meta.userAsked = true; save('meta'); }); }, S.chars.length ? 400 : 2900);
       var hasData = S.chars.length || S.memos.length || S.backups.length || S.links.length;
       if (hasData && (!S.meta.lastExport || Date.now() - S.meta.lastExport > 7 * 864e5)) setTimeout(function () { toast('Remember to save a backup now and then (data menu)'); }, 3200);
     });
