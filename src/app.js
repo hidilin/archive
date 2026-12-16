@@ -30,7 +30,9 @@
         var col = '';
         if (tag === 'font') col = c.getAttribute('color') || '';
         var st = c.getAttribute('style') || ''; var m = /color:\s*([^;]+)/i.exec(st); if (m) col = m[1];
+        var stt = tag === 'ol' ? c.getAttribute('start') : '';
         while (c.attributes.length) c.removeAttribute(c.attributes[0].name);
+        if (stt && /^\d{1,4}$/.test(stt)) c.setAttribute('start', stt);
         if (col && /^(#[0-9a-f]{3,8}|rgb\([\d\s,]+\))$/i.test(col.trim())) c.setAttribute('style', 'color:' + col.trim());
         walk(c);
       });
@@ -58,6 +60,14 @@
     });
     flush(); endList(); return out.join('');
   }
+  /* Enter on an empty quote line leaves the quote */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.shiftKey || !e.target.closest) return;
+    var box = e.target.closest('[data-hl][contenteditable="true"]'); if (!box) return;
+    var sel = window.getSelection(); if (!sel.rangeCount) return;
+    var n = sel.anchorNode, el = n && (n.nodeType === 3 ? n.parentElement : n), bq = el && el.closest('blockquote');
+    if (bq && box.contains(bq) && !bq.textContent.replace(/\u200b/g, '').trim()) { e.preventDefault(); document.execCommand('formatBlock', false, 'div'); }
+  });
   /* live markdown while typing in any rich text box */
   document.addEventListener('input', function (e) {
     if (e.inputType !== 'insertText' || !e.target.closest) return;
@@ -69,10 +79,16 @@
       var first = !node.previousSibling || node.previousSibling.nodeName === 'BR';
       if (first && (m = /^(#{1,3}|[-*]|>|\d+\.)[  ]$/.exec(txt))) {
         node.data = '\u200b' + node.data.slice(off); var r = document.createRange(); r.setStart(node, 1); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
-        var k = m[1];
+        var k = m[1], pe = node.parentElement;
+        var li0 = pe && pe.closest('li'); if (li0 && box.contains(li0)) document.execCommand(li0.parentElement.nodeName === 'OL' ? 'insertOrderedList' : 'insertUnorderedList');
+        var bq = node.parentElement && node.parentElement.closest('blockquote,h1,h2,h3'); if (bq && box.contains(bq)) document.execCommand('formatBlock', false, 'div');
         if (k[0] === '#') document.execCommand('formatBlock', false, 'h' + k.length);
         else if (k === '>') document.execCommand('formatBlock', false, 'blockquote');
-        else if (/\d/.test(k)) document.execCommand('insertOrderedList');
+        else if (/\d/.test(k)) {
+          document.execCommand('insertOrderedList');
+          var s2 = window.getSelection(), an = s2.anchorNode, li1 = an && (an.nodeType === 3 ? an.parentElement : an).closest('li');
+          if (li1 && li1.parentElement.nodeName === 'OL' && li1.parentElement.firstElementChild === li1 && parseInt(k, 10) > 1) li1.parentElement.setAttribute('start', parseInt(k, 10));
+        }
         else document.execCommand('insertUnorderedList');
       }
       return;
